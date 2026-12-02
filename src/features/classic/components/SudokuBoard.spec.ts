@@ -1,0 +1,69 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import SudokuBoard from './SudokuBoard.vue'
+
+const grid = Array.from({ length: 81 }, () => 0)
+grid[0] = 5
+grid[4] = 5
+
+describe('SudokuBoard', () => {
+  it('renders 81 accessible cells and locks givens', () => {
+    const wrapper = mount(SudokuBoard, {
+      props: {
+        grid,
+        initialGrid: grid,
+        selectedIndex: null,
+        activeDigit: null,
+      },
+    })
+
+    expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(81)
+    expect(wrapper.get('[data-cell-index="0"]').attributes('aria-label')).toContain(
+      'angka awal terkunci',
+    )
+    expect(wrapper.get('[data-cell-index="0"]').classes()).toContain('is-fixed')
+  })
+
+  it('highlights every matching digit when a keypad digit is active', () => {
+    const wrapper = mount(SudokuBoard, {
+      props: {
+        grid,
+        initialGrid: grid,
+        selectedIndex: null,
+        activeDigit: 5,
+      },
+    })
+
+    expect(wrapper.findAll('.is-match')).toHaveLength(2)
+  })
+
+  it('emits cell selection and moves selection with arrow keys', async () => {
+    const wrapper = mount(SudokuBoard, {
+      props: {
+        grid,
+        initialGrid: grid,
+        selectedIndex: 0,
+        activeDigit: null,
+      },
+    })
+
+    await wrapper.get('[data-cell-index="0"]').trigger('click')
+    await wrapper.get('[data-cell-index="0"]').trigger('keydown', { key: 'ArrowRight' })
+
+    expect(wrapper.emitted('select')).toEqual([[0], [1]])
+  })
+
+  it('disables cell input while no puzzle is loaded', () => {
+    const wrapper = mount(SudokuBoard, {
+      props: {
+        grid: Array.from({ length: 81 }, () => 0),
+        initialGrid: [],
+        selectedIndex: null,
+        activeDigit: null,
+        disabled: true,
+      },
+    })
+
+    expect(wrapper.get('[data-cell-index="0"]').attributes('disabled')).toBeDefined()
+  })
+})
