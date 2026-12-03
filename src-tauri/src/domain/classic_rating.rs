@@ -1,7 +1,15 @@
-use super::sudoku::{CELL_COUNT, Grid, GridError, peers, used_digits};
+use rand::{SeedableRng, seq::SliceRandom};
+use rand_chacha::ChaCha8Rng;
+
+use super::cancellation::CancellationToken;
+use super::sudoku::{
+    CELL_COUNT, GenerationError, Grid, GridError, Puzzle, count_solutions,
+    count_solutions_cancellable, fingerprint, generate_unique, peers, used_digits,
+};
 
 const ALL_DIGITS: u16 = 0b11_1111_1110;
 const MAX_SEARCH_NODES: usize = 100_000;
+pub const RATED_CLASSIC_GENERATOR_VERSION: u16 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ClassicDifficulty {
@@ -29,7 +37,49 @@ pub enum Technique {
     BoundedSearch,
 }
 
+impl ClassicDifficulty {
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "easy" => Some(Self::Easy),
+            "medium" => Some(Self::Medium),
+            "hard" => Some(Self::Hard),
+            "expert" => Some(Self::Expert),
+            "master" => Some(Self::Master),
+            "extreme" => Some(Self::Extreme),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Medium => "medium",
+            Self::Hard => "hard",
+            Self::Expert => "expert",
+            Self::Master => "master",
+            Self::Extreme => "extreme",
+        }
+    }
+}
+
 impl Technique {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NakedSingle => "naked_single",
+            Self::HiddenSingle => "hidden_single",
+            Self::LockedCandidate => "locked_candidate",
+            Self::NakedPair => "naked_pair",
+            Self::HiddenPair => "hidden_pair",
+            Self::NakedTriple => "naked_triple",
+            Self::HiddenTriple => "hidden_triple",
+            Self::XWing => "x_wing",
+            Self::XYWing => "xy_wing",
+            Self::SimpleColoring => "simple_coloring",
+            Self::Swordfish => "swordfish",
+            Self::BoundedSearch => "bounded_search",
+        }
+    }
+
     pub fn weight(self) -> u32 {
         match self {
             Self::NakedSingle => 10,
@@ -73,15 +123,34 @@ pub enum RatingError {
     InvalidGrid(GridError),
     Contradiction,
     SearchLimitExceeded { node_limit: usize },
+    Cancelled,
 }
 
-struct SolverState {
-    grid: Grid,
-    candidates: [u16; CELL_COUNT],
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RatedPuzzle {
+    pub puzzle: Puzzle,
+    pub rating: LogicRating,
+    pub attempts: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RatedGenerationError {
+    InvalidAttemptLimit,
+    Generation(GenerationError),
+    AttemptsExhausted {
+        difficulty: ClassicDifficulty,
+        attempts: u16,
+    },
+    Rating(RatingError),
+}
+
+pub(super) struct SolverState {
+    pub(super) grid: Grid,
+    pub(super) candidates: [u16; CELL_COUNT],
 }
 
 impl SolverState {
-    fn new(grid: &Grid) -> Result<Self, RatingError> {
+    pub(super) fn new(grid: &Grid) -> Result<Self, RatingError> {
         grid.validate().map_err(RatingError::InvalidGrid)?;
         let mut state = Self {
             grid: *grid,
@@ -98,7 +167,7 @@ impl SolverState {
         Ok(state)
     }
 
-    fn assign(&mut self, index: usize, digit: u8) -> Result<(), RatingError> {
+    pub(super) fn assign(&mut self, index: usize, digit: u8) -> Result<(), RatingError> {
         let bit = 1 << digit;
         if self.grid.cells()[index] != 0 || self.candidates[index] & bit == 0 {
             return Err(RatingError::Contradiction);
@@ -115,7 +184,7 @@ impl SolverState {
         Ok(())
     }
 
-    fn eliminate(&mut self, index: usize, digits: u16) -> Result<bool, RatingError> {
+    pub(super) fn eliminate(&mut self, index: usize, digits: u16) -> Result<bool, RatingError> {
         if self.grid.cells()[index] != 0 {
             return Ok(false);
         }
@@ -130,18 +199,35 @@ impl SolverState {
         Ok(true)
     }
 
-    fn is_solved(&self) -> bool {
+    pub(super) fn is_solved(&self) -> bool {
         self.grid.is_complete_solution()
     }
 }
 
 pub fn rate_classic(grid: &Grid) -> Result<LogicRating, RatingError> {
+    rate_classic_inner(grid, None)
+}
+
+pub fn rate_classic_cancellable(
+    grid: &Grid,
+    cancellation: &CancellationToken,
+) -> Result<LogicRating, RatingError> {
+    rate_classic_inner(grid, Some(cancellation))
+}
+
+fn rate_classic_inner(
+    grid: &Grid,
+    cancellation: Option<&CancellationToken>,
+) -> Result<LogicRating, RatingError> {
     let mut state = SolverState::new(grid)?;
     let mut highest_technique = Technique::NakedSingle;
     let mut score = 0;
     let mut steps = 0_u16;
 
     while !state.is_solved() {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(RatingError::Cancelled);
+        }
         let deduction = next_logical_deduction(&mut state)?;
         let technique = if let Some(technique) = deduction {
             technique
@@ -149,7 +235,13 @@ pub fn rate_classic(grid: &Grid) -> Result<LogicRating, RatingError> {
             let mut search_grid = state.grid;
             let mut searched_nodes = 0;
             let mut max_depth = 0;
-            match find_solution(&mut search_grid, 0, &mut max_depth, &mut searched_nodes) {
+            match find_solution(
+                &mut search_grid,
+                0,
+                &mut max_depth,
+                &mut searched_nodes,
+                cancellation,
+            ) {
                 SearchResult::Solved => Technique::BoundedSearch,
                 SearchResult::NoSolution => return Err(RatingError::Contradiction),
                 SearchResult::LimitExceeded => {
@@ -157,6 +249,7 @@ pub fn rate_classic(grid: &Grid) -> Result<LogicRating, RatingError> {
                         node_limit: MAX_SEARCH_NODES,
                     });
                 }
+                SearchResult::Cancelled => return Err(RatingError::Cancelled),
             }
         };
 
@@ -177,7 +270,189 @@ pub fn rate_classic(grid: &Grid) -> Result<LogicRating, RatingError> {
     })
 }
 
-fn next_logical_deduction(state: &mut SolverState) -> Result<Option<Technique>, RatingError> {
+pub fn generate_classic_at_difficulty(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    max_attempts: u16,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, None)
+}
+
+pub fn generate_classic_at_difficulty_cancellable(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, Some(cancellation))
+}
+
+fn generate_classic_at_difficulty_inner(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    max_attempts: u16,
+    cancellation: Option<&CancellationToken>,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    if max_attempts == 0 {
+        return Err(RatedGenerationError::InvalidAttemptLimit);
+    }
+
+    'attempts: for attempt in 0..max_attempts {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+        }
+        let candidate_seed = seed.wrapping_add(u64::from(attempt));
+        let clue_targets: &[usize] = match difficulty {
+            ClassicDifficulty::Easy => &[40, 38, 35, 32],
+            ClassicDifficulty::Medium => &[21, 24, 27, 30],
+            ClassicDifficulty::Hard => &[24, 27, 30],
+            ClassicDifficulty::Expert => &[27, 30, 24],
+            ClassicDifficulty::Master => &[30, 27, 35],
+            ClassicDifficulty::Extreme => &[24, 27, 30, 21, 17],
+        };
+        let target_clues = clue_targets[(candidate_seed % clue_targets.len() as u64) as usize];
+        let mut puzzle = match generate_candidate(candidate_seed, target_clues, cancellation) {
+            Ok(puzzle) => puzzle,
+            Err(GenerationError::InvalidClueTarget { .. }) => {
+                return Err(RatedGenerationError::Generation(
+                    GenerationError::InvalidClueTarget {
+                        target: target_clues,
+                    },
+                ));
+            }
+            Err(GenerationError::TargetNotReached { .. } | GenerationError::NoSolutionFound) => {
+                continue;
+            }
+            Err(error @ GenerationError::Cancelled) => {
+                return Err(RatedGenerationError::Generation(error));
+            }
+        };
+        puzzle.generator_version = RATED_CLASSIC_GENERATOR_VERSION;
+        let mut rating = match rate_candidate(&puzzle.puzzle, cancellation) {
+            Ok(rating) => rating,
+            Err(RatingError::SearchLimitExceeded { .. }) => continue,
+            Err(error) => return Err(RatedGenerationError::Rating(error)),
+        };
+
+        if rating.difficulty > difficulty {
+            let mut positions: Vec<usize> = (0..CELL_COUNT)
+                .filter(|&index| puzzle.puzzle.cells()[index] == 0)
+                .collect();
+            positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                candidate_seed.rotate_left(17),
+            ));
+
+            for index in positions {
+                if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+                }
+                let previous_rating = rating.clone();
+                puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
+                rating = match rate_candidate(&puzzle.puzzle, cancellation) {
+                    Ok(rating) => rating,
+                    Err(RatingError::SearchLimitExceeded { .. }) => continue 'attempts,
+                    Err(error) => return Err(RatedGenerationError::Rating(error)),
+                };
+                if rating.difficulty <= difficulty {
+                    if rating.difficulty == difficulty {
+                        break;
+                    }
+                    puzzle.puzzle.cells_mut()[index] = 0;
+                    rating = previous_rating;
+                }
+            }
+        } else if rating.difficulty < difficulty {
+            let mut positions: Vec<usize> = (0..CELL_COUNT)
+                .filter(|&index| puzzle.puzzle.cells()[index] != 0)
+                .collect();
+            positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                candidate_seed.rotate_right(11),
+            ));
+
+            for index in positions {
+                if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+                }
+                let given = puzzle.puzzle.cells()[index];
+                puzzle.puzzle.cells_mut()[index] = 0;
+                let solution_count = match cancellation {
+                    Some(cancellation) => {
+                        count_solutions_cancellable(&puzzle.puzzle, 2, cancellation)
+                    }
+                    None => Ok(count_solutions(&puzzle.puzzle, 2)),
+                }
+                .map_err(|error| {
+                    if error == GenerationError::Cancelled {
+                        RatedGenerationError::Rating(RatingError::Cancelled)
+                    } else {
+                        RatedGenerationError::Generation(error)
+                    }
+                })?;
+                if solution_count != 1 {
+                    puzzle.puzzle.cells_mut()[index] = given;
+                    continue;
+                }
+
+                rating = match rate_candidate(&puzzle.puzzle, cancellation) {
+                    Ok(rating) => rating,
+                    Err(RatingError::SearchLimitExceeded { .. }) => {
+                        puzzle.puzzle.cells_mut()[index] = given;
+                        continue 'attempts;
+                    }
+                    Err(error) => return Err(RatedGenerationError::Rating(error)),
+                };
+                if rating.difficulty == difficulty {
+                    break;
+                }
+                if rating.difficulty > difficulty {
+                    puzzle.puzzle.cells_mut()[index] = given;
+                    continue;
+                }
+            }
+        }
+
+        if rating.difficulty == difficulty {
+            puzzle.fingerprint = fingerprint(&puzzle.puzzle);
+            return Ok(RatedPuzzle {
+                puzzle,
+                rating,
+                attempts: attempt + 1,
+            });
+        }
+    }
+
+    Err(RatedGenerationError::AttemptsExhausted {
+        difficulty,
+        attempts: max_attempts,
+    })
+}
+
+fn generate_candidate(
+    seed: u64,
+    target_clues: usize,
+    cancellation: Option<&CancellationToken>,
+) -> Result<Puzzle, GenerationError> {
+    match cancellation {
+        Some(cancellation) => {
+            super::sudoku::generate_unique_cancellable(seed, target_clues, cancellation)
+        }
+        None => generate_unique(seed, target_clues),
+    }
+}
+
+fn rate_candidate(
+    grid: &Grid,
+    cancellation: Option<&CancellationToken>,
+) -> Result<LogicRating, RatingError> {
+    match cancellation {
+        Some(cancellation) => rate_classic_cancellable(grid, cancellation),
+        None => rate_classic(grid),
+    }
+}
+
+pub(super) fn next_logical_deduction(
+    state: &mut SolverState,
+) -> Result<Option<Technique>, RatingError> {
     for index in 0..CELL_COUNT {
         if state.grid.cells()[index] == 0 && state.candidates[index].count_ones() == 1 {
             state.assign(index, state.candidates[index].trailing_zeros() as u8)?;
@@ -636,6 +911,7 @@ enum SearchResult {
     Solved,
     NoSolution,
     LimitExceeded,
+    Cancelled,
 }
 
 fn find_solution(
@@ -643,7 +919,11 @@ fn find_solution(
     depth: usize,
     max_depth: &mut usize,
     nodes: &mut usize,
+    cancellation: Option<&CancellationToken>,
 ) -> SearchResult {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return SearchResult::Cancelled;
+    }
     *nodes += 1;
     if *nodes > MAX_SEARCH_NODES {
         return SearchResult::LimitExceeded;
@@ -662,11 +942,15 @@ fn find_solution(
             continue;
         }
         grid.cells_mut()[index] = digit;
-        match find_solution(grid, depth + 1, max_depth, nodes) {
+        match find_solution(grid, depth + 1, max_depth, nodes, cancellation) {
             SearchResult::Solved => return SearchResult::Solved,
-            SearchResult::LimitExceeded => {
+            SearchResult::LimitExceeded | SearchResult::Cancelled => {
                 grid.cells_mut()[index] = 0;
-                return SearchResult::LimitExceeded;
+                return if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    SearchResult::Cancelled
+                } else {
+                    SearchResult::LimitExceeded
+                };
             }
             SearchResult::NoSolution => grid.cells_mut()[index] = 0,
         }
@@ -755,6 +1039,38 @@ mod tests {
                 rating.solved_without_search,
                 expected_technique != Technique::BoundedSearch
             );
+        }
+    }
+
+    #[test]
+    fn rated_generator_produces_unique_samples_for_all_six_levels() {
+        let samples = [
+            (1, ClassicDifficulty::Easy),
+            (2, ClassicDifficulty::Medium),
+            (87, ClassicDifficulty::Hard),
+            (4, ClassicDifficulty::Expert),
+            (287, ClassicDifficulty::Master),
+            (12, ClassicDifficulty::Extreme),
+        ];
+
+        for (seed, difficulty) in samples {
+            let generated = generate_classic_at_difficulty(seed, difficulty, 1)
+                .expect("seed fixture should produce its expected Classic level");
+            assert_eq!(generated.rating.difficulty, difficulty);
+            assert_eq!(count_solutions(&generated.puzzle.puzzle, 2), 1);
+            assert!(
+                generated
+                    .puzzle
+                    .puzzle
+                    .cells()
+                    .iter()
+                    .zip(generated.puzzle.solution.cells())
+                    .all(|(&given, &answer)| given == 0 || given == answer)
+            );
+            let regenerated = generate_classic_at_difficulty(generated.puzzle.seed, difficulty, 1)
+                .expect("reported seed should reproduce its rated puzzle");
+            assert_eq!(generated.puzzle, regenerated.puzzle);
+            assert_eq!(generated.rating, regenerated.rating);
         }
     }
 }

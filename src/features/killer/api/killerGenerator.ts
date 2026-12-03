@@ -1,11 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { GeneratedKillerPuzzleDto } from './GeneratedKillerPuzzleDto'
+import type { RatedKillerPuzzleDto } from './RatedKillerPuzzleDto'
 
-export async function generateKillerUniquePuzzle(seed: string): Promise<GeneratedKillerPuzzleDto> {
-  const generated = await invoke<GeneratedKillerPuzzleDto>('generate_killer_unique_puzzle', {
-    seed,
-  })
+export type KillerDifficulty = 'easy' | 'medium' | 'hard' | 'expert'
 
+function validateKillerPuzzle<T extends GeneratedKillerPuzzleDto>(generated: T): T {
   const validGrid = (grid: number[], allowEmpty: boolean) =>
     grid.length === 81 &&
     grid.every(
@@ -50,10 +49,45 @@ export async function generateKillerUniquePuzzle(seed: string): Promise<Generate
     ) ||
     !validCages ||
     covered.size !== 81 ||
-    !/^\d+$/.test(generated.seed)
+    !/^\d+$/.test(generated.seed) ||
+    !/^\d+$/.test(generated.fingerprint)
   ) {
     throw new Error('Generator Killer mengembalikan data puzzle yang tidak valid.')
   }
 
   return generated
+}
+
+export async function generateKillerUniquePuzzle(seed: string): Promise<GeneratedKillerPuzzleDto> {
+  const generated = await invoke<GeneratedKillerPuzzleDto>('generate_killer_unique_puzzle', {
+    seed,
+  })
+
+  return validateKillerPuzzle(generated)
+}
+
+export async function generateKillerRatedPuzzle(
+  seed: string,
+  difficulty: KillerDifficulty,
+  maxAttempts: number,
+  requestId: string,
+): Promise<RatedKillerPuzzleDto> {
+  const generated = await invoke<RatedKillerPuzzleDto>('generate_killer_rated_puzzle', {
+    seed,
+    difficulty,
+    maxAttempts,
+    requestId,
+  })
+
+  if (
+    generated.difficulty !== difficulty ||
+    !Number.isInteger(generated.difficultyRating) ||
+    !Number.isInteger(generated.ratingSteps) ||
+    !Number.isInteger(generated.attempts) ||
+    typeof generated.highestTechnique !== 'string'
+  ) {
+    throw new Error('Generator Killer mengembalikan rating yang tidak valid.')
+  }
+
+  return validateKillerPuzzle(generated)
 }

@@ -1,22 +1,48 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { isTauri } from '@tauri-apps/api/core'
+import DesktopWindowControls from '../../../shared/window/DesktopWindowControls.vue'
 import NumberPad from '../components/NumberPad.vue'
 import SudokuBoard from '../components/SudokuBoard.vue'
 import {
-  generateClassicUniquePuzzle,
+  cancelGeneration,
+  createRandomSeed,
+  generateClassicRatedPuzzle,
+  type ClassicDifficulty,
 } from '../api/classicGenerator'
-import { generateKillerUniquePuzzle } from '../../killer/api/killerGenerator'
+import {
+  generateKillerRatedPuzzle,
+  type KillerDifficulty,
+} from '../../killer/api/killerGenerator'
 import { loadActiveGame, saveActiveGame } from '../api/gameStorage'
 import type { ActiveGameSnapshot } from '../api/ActiveGameSnapshot'
 import type { GeneratedPuzzleDto } from '../api/GeneratedPuzzleDto'
+import type { RatedClassicPuzzleDto } from '../api/RatedClassicPuzzleDto'
 import type { GeneratedKillerPuzzleDto } from '../../killer/api/GeneratedKillerPuzzleDto'
+import type { RatedKillerPuzzleDto } from '../../killer/api/RatedKillerPuzzleDto'
 
 const seed = ref('20261202')
-const targetClues = ref(40)
+const difficulty = ref<ClassicDifficulty>('easy')
+const killerDifficulty = ref<KillerDifficulty>('easy')
+const maxAttempts = ref(1000)
+const killerMaxAttempts = ref(200)
 const mode = ref<'classic' | 'killer'>('classic')
-const classicGenerated = ref<GeneratedPuzzleDto | null>(null)
-const killerGenerated = ref<GeneratedKillerPuzzleDto | null>(null)
+type ClassicPuzzleView = GeneratedPuzzleDto &
+  Partial<
+    Pick<
+      RatedClassicPuzzleDto,
+      'difficulty' | 'difficultyRating' | 'highestTechnique' | 'ratingSteps' | 'attempts'
+    >
+  >
+const classicGenerated = ref<ClassicPuzzleView | null>(null)
+type KillerPuzzleView = GeneratedKillerPuzzleDto &
+  Partial<
+    Pick<
+      RatedKillerPuzzleDto,
+      'difficulty' | 'difficultyRating' | 'highestTechnique' | 'ratingSteps' | 'attempts'
+    >
+  >
+const killerGenerated = ref<KillerPuzzleView | null>(null)
 const generated = computed(() =>
   mode.value === 'classic' ? classicGenerated.value : killerGenerated.value,
 )
@@ -26,8 +52,10 @@ const killerEntries = ref<number[]>([])
 const selectedIndex = ref<number | null>(null)
 const activeDigit = ref<number | null>(null)
 const isGenerating = ref(false)
+const isCancelling = ref(false)
 const errorMessage = ref('')
 const statusMessage = ref('')
+let generationRequestId: string | null = null
 let saveQueue = Promise.resolve()
 
 const initialGrid = computed(() => generated.value?.puzzle ?? [])
@@ -99,6 +127,17 @@ function persistCurrentGame() {
   )
 }
 
+async function useRandomSeed() {
+  errorMessage.value = ''
+  try {
+    seed.value = await createRandomSeed()
+    statusMessage.value = 'Seed acak aman dibuat dari sumber perangkat.'
+  } catch (error) {
+    errorMessage.value =
+      error instanceof Error ? error.message : 'Seed acak perangkat gagal dibuat.'
+  }
+}
+
 async function createPuzzle() {
   errorMessage.value = ''
   statusMessage.value = ''
@@ -107,25 +146,35 @@ async function createPuzzle() {
     errorMessage.value = 'Seed harus berupa bilangan bulat non-negatif.'
     return
   }
-  if (
-    mode.value === 'classic' &&
-    (!Number.isInteger(targetClues.value) || targetClues.value < 17 || targetClues.value > 81)
-  ) {
-    errorMessage.value = 'Jumlah petunjuk harus berada di antara 17 dan 81.'
+  const attemptLimit = mode.value === 'classic' ? maxAttempts.value : killerMaxAttempts.value
+  if (!Number.isInteger(attemptLimit) || attemptLimit < 1 || attemptLimit > 1000) {
+    errorMessage.value = 'Batas percobaan harus berada di antara 1 dan 1.000.'
     return
   }
 
   isGenerating.value = true
+  const requestId = crypto.randomUUID()
+  generationRequestId = requestId
   try {
     if (mode.value === 'classic') {
-      const result = await generateClassicUniquePuzzle(seed.value, targetClues.value)
+      const result = await generateClassicRatedPuzzle(
+        seed.value,
+        difficulty.value,
+        maxAttempts.value,
+        requestId,
+      )
       classicGenerated.value = result
       grid.value = [...result.puzzle]
       classicEntries.value = [...result.puzzle]
-      statusMessage.value = `Puzzle valid dibuat dengan ${result.puzzle.filter((value) => value !== 0).length} petunjuk.`
+      statusMessage.value = `Puzzle ${result.difficulty} valid dibuat dalam ${result.attempts} percobaan.`
       persistCurrentGame()
     } else {
-      const result = await generateKillerUniquePuzzle(seed.value)
+      const result = await generateKillerRatedPuzzle(
+        seed.value,
+        killerDifficulty.value,
+        attemptLimit,
+        requestId,
+      )
       killerGenerated.value = result
       grid.value = [...result.puzzle]
       killerEntries.value = [...result.puzzle]
@@ -134,12 +183,37 @@ async function createPuzzle() {
     selectedIndex.value = null
     activeDigit.value = null
   } catch (error) {
-    errorMessage.value =
-      error instanceof Error
-        ? error.message
-        : 'Generator gagal membuat puzzle. Silakan coba lagi.'
+    const message = error instanceof Error ? error.message : ''
+    if (message.includes('dibatalkan')) {
+      statusMessage.value = 'Pembuatan puzzle dibatalkan.'
+    } else {
+      errorMessage.value = message || 'Generator gagal membuat puzzle. Silakan coba lagi.'
+    }
   } finally {
     isGenerating.value = false
+    isCancelling.value = false
+    generationRequestId = null
+  }
+}
+
+async function cancelCurrentGeneration() {
+  const requestId = generationRequestId
+  if (!requestId || isCancelling.value) return
+
+  isCancelling.value = true
+  errorMessage.value = ''
+  try {
+    const cancelled = await cancelGeneration(requestId)
+    if (!cancelled) {
+      statusMessage.value = 'Generasi sudah selesai sebelum pembatalan diproses.'
+      isCancelling.value = false
+    } else {
+      statusMessage.value = 'Pembatalan diminta; menunggu operasi berhenti dengan aman.'
+    }
+  } catch (error) {
+    isCancelling.value = false
+    errorMessage.value =
+      error instanceof Error ? error.message : 'Permintaan pembatalan gagal dikirim.'
   }
 }
 
@@ -191,20 +265,25 @@ onMounted(async () => {
 <template>
   <main class="lab-page">
     <header class="app-header">
-      <div class="brand-mark" aria-hidden="true">9</div>
-      <div>
-        <p class="eyebrow">MY SUDOKU</p>
-        <h1>Ruang uji {{ mode === 'classic' ? 'Classic' : 'Killer' }}</h1>
+      <div class="header-title">
+        <div class="brand-mark" aria-hidden="true">9</div>
+        <div>
+          <p class="eyebrow">MY SUDOKU</p>
+          <h1>Ruang uji {{ mode === 'classic' ? 'Classic' : 'Killer' }}</h1>
+        </div>
       </div>
-      <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
+      <div class="header-actions">
+        <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
+        <DesktopWindowControls />
+      </div>
     </header>
 
     <section class="intro">
       <p class="eyebrow">TAHAP 0 · PEMBUKTIAN GENERATOR</p>
       <h2>Fondasi Sudoku yang bisa diuji.</h2>
       <p>
-        Laboratorium internal untuk menguji generator seeded, solusi unik, dan input papan.
-        Parameter teknisnya belum menjadi label tingkat kesulitan.
+        Laboratorium internal untuk menguji rating teknik, solusi unik, seed reproduksi, dan input
+        papan.
       </p>
     </section>
 
@@ -239,22 +318,57 @@ onMounted(async () => {
 
         <label class="field-label" for="seed-input">Seed reproduksi</label>
         <input id="seed-input" v-model="seed" inputmode="numeric" autocomplete="off" />
+        <button
+          class="text-button seed-button"
+          type="button"
+          :disabled="isGenerating"
+          @click="useRandomSeed"
+        >
+          Buat seed acak perangkat
+        </button>
 
         <template v-if="mode === 'classic'">
-          <label class="field-label" for="clue-count">Jumlah petunjuk uji</label>
+          <label class="field-label" for="classic-difficulty">Tingkat Classic</label>
+          <select id="classic-difficulty" v-model="difficulty">
+            <option value="easy">Mudah</option>
+            <option value="medium">Sedang</option>
+            <option value="hard">Sulit</option>
+            <option value="expert">Ahli</option>
+            <option value="master">Master</option>
+            <option value="extreme">Ekstrem</option>
+          </select>
+          <label class="field-label" for="max-attempts">Batas percobaan rating</label>
           <input
-            id="clue-count"
-            v-model.number="targetClues"
+            id="max-attempts"
+            v-model.number="maxAttempts"
             type="number"
-            min="17"
-            max="81"
+            min="1"
+            max="1000"
           />
-          <p class="field-hint">Parameter teknis generator; belum mewakili kesulitan.</p>
+          <p class="field-hint">
+            Jika rating tidak tercapai, generator melaporkan gagal tanpa menurunkan tingkat.
+          </p>
         </template>
-        <p v-else class="field-hint">
-          Generator membentuk kandang lokal dan menambah petunjuk sampai solusinya unik.
-          Penyimpanan Killer belum dihubungkan.
-        </p>
+        <template v-else>
+          <label class="field-label" for="killer-difficulty">Tingkat Killer</label>
+          <select id="killer-difficulty" v-model="killerDifficulty">
+            <option value="easy">Mudah</option>
+            <option value="medium">Sedang</option>
+            <option value="hard">Sulit</option>
+            <option value="expert">Ahli</option>
+          </select>
+          <label class="field-label" for="killer-max-attempts">Batas percobaan rating</label>
+          <input
+            id="killer-max-attempts"
+            v-model.number="killerMaxAttempts"
+            type="number"
+            min="1"
+            max="1000"
+          />
+          <p class="field-hint">
+            Rating memakai kombinasi kandang serta teknik Classic; tingkat tidak diturunkan diam-diam.
+          </p>
+        </template>
 
         <button class="primary-button" type="button" :disabled="isGenerating" @click="createPuzzle">
           {{
@@ -264,6 +378,15 @@ onMounted(async () => {
                 ? 'Buat puzzle lagi'
                 : 'Buat puzzle uji'
           }}
+        </button>
+        <button
+          v-if="isGenerating"
+          class="cancel-button"
+          type="button"
+          :disabled="isCancelling"
+          @click="cancelCurrentGeneration"
+        >
+          {{ isCancelling ? 'Membatalkan…' : 'Batalkan generasi' }}
         </button>
 
         <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
@@ -283,6 +406,22 @@ onMounted(async () => {
           <div v-if="mode === 'killer' && killerGenerated">
             <span>Jumlah kandang</span>
             <strong>{{ killerGenerated.cages.length }}</strong>
+          </div>
+          <div v-if="mode === 'classic' && classicGenerated?.difficulty">
+            <span>Rating · teknik</span>
+            <strong>{{ classicGenerated.difficulty }} · {{ classicGenerated.highestTechnique }}</strong>
+          </div>
+          <div v-if="mode === 'classic' && classicGenerated?.difficultyRating">
+            <span>Skor rating · percobaan</span>
+            <strong>{{ classicGenerated.difficultyRating }} · {{ classicGenerated.attempts }}</strong>
+          </div>
+          <div v-if="mode === 'killer' && killerGenerated?.difficulty">
+            <span>Rating · teknik</span>
+            <strong>{{ killerGenerated.difficulty }} · {{ killerGenerated.highestTechnique }}</strong>
+          </div>
+          <div v-if="mode === 'killer' && killerGenerated?.difficultyRating">
+            <span>Skor rating · percobaan</span>
+            <strong>{{ killerGenerated.difficultyRating }} · {{ killerGenerated.attempts }}</strong>
           </div>
           <div>
             <span>Generator</span>
@@ -372,6 +511,18 @@ onMounted(async () => {
 .app-header {
   gap: 0.9rem;
   margin-bottom: clamp(2.4rem, 7vw, 4rem);
+}
+
+.header-title,
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.header-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .brand-mark {
@@ -552,6 +703,22 @@ onMounted(async () => {
   opacity: 0.7;
 }
 
+.cancel-button {
+  width: 100%;
+  min-height: 2.7rem;
+  margin-top: 0.55rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.65rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.cancel-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .notice {
   margin: 0.85rem 0 0;
   padding: 0.7rem 0.8rem;
@@ -661,6 +828,10 @@ onMounted(async () => {
   opacity: 0.45;
 }
 
+.seed-button {
+  margin-top: 0.3rem;
+}
+
 .board-help {
   width: 100%;
   margin-top: 0.85rem;
@@ -675,6 +846,15 @@ onMounted(async () => {
 }
 
 @media (max-width: 760px) {
+  .app-header {
+    align-items: flex-start;
+  }
+
+  .header-actions {
+    align-items: flex-end;
+    flex-direction: column;
+  }
+
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }

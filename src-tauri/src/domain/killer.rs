@@ -1,15 +1,28 @@
 use rand::{Rng, SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 
-use super::sudoku::{CELL_COUNT, GenerationError, Grid, GridError, generate_unique, used_digits};
+use super::cancellation::CancellationToken;
+use super::classic_rating::{RatingError, SolverState, Technique, next_logical_deduction};
+use super::sudoku::{
+    CELL_COUNT, GenerationError, Grid, GridError, generate_unique, generate_unique_cancellable,
+    peers, used_digits,
+};
 
 const ALL_DIGITS: u16 = 0b11_1111_1110;
-pub const KILLER_GENERATOR_VERSION: u16 = 1;
+pub const KILLER_GENERATOR_VERSION: u16 = 2;
+pub const KILLER_RATED_GENERATOR_VERSION: u16 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cage {
     pub target_sum: u16,
     pub cells: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RatedKillerPuzzle {
+    pub puzzle: KillerPuzzle,
+    pub rating: KillerRating,
+    pub attempts: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +32,190 @@ pub struct KillerPuzzle {
     pub cages: Vec<Cage>,
     pub seed: u64,
     pub generator_version: u16,
+    pub fingerprint: u64,
+}
+
+pub fn generate_killer_at_difficulty(
+    seed: u64,
+    difficulty: KillerDifficulty,
+    max_attempts: u16,
+) -> Result<RatedKillerPuzzle, KillerRatingError> {
+    generate_killer_at_difficulty_inner(seed, difficulty, max_attempts, None)
+}
+
+pub fn generate_killer_at_difficulty_cancellable(
+    seed: u64,
+    difficulty: KillerDifficulty,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+) -> Result<RatedKillerPuzzle, KillerRatingError> {
+    generate_killer_at_difficulty_inner(seed, difficulty, max_attempts, Some(cancellation))
+}
+
+fn generate_killer_at_difficulty_inner(
+    seed: u64,
+    difficulty: KillerDifficulty,
+    max_attempts: u16,
+    cancellation: Option<&CancellationToken>,
+) -> Result<RatedKillerPuzzle, KillerRatingError> {
+    if max_attempts == 0 {
+        return Err(KillerRatingError::InvalidAttemptLimit);
+    }
+
+    for attempt in 0..max_attempts {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(KillerRatingError::Cancelled);
+        }
+        let candidate_seed = seed.wrapping_add(u64::from(attempt));
+        let generated = match cancellation {
+            Some(cancellation) => generate_unique_killer_cancellable(candidate_seed, cancellation),
+            None => generate_unique_killer(candidate_seed),
+        };
+        let mut puzzle = match generated {
+            Ok(puzzle) => puzzle,
+            Err(
+                KillerGenerationError::NoSolutionFound
+                | KillerGenerationError::CouldNotProduceUniquePuzzle,
+            ) => continue,
+            Err(KillerGenerationError::Cancelled) => {
+                return Err(KillerRatingError::Cancelled);
+            }
+            Err(error) => return Err(KillerRatingError::Generation(error)),
+        };
+        let mut rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
+
+        if rating.difficulty > difficulty {
+            let mut positions: Vec<usize> = (0..CELL_COUNT)
+                .filter(|&index| puzzle.puzzle.cells()[index] == 0)
+                .collect();
+            positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                candidate_seed.rotate_left(17),
+            ));
+
+            for index in positions {
+                if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    return Err(KillerRatingError::Cancelled);
+                }
+                let previous_rating = rating.clone();
+                puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
+                puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
+                rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
+                if rating.difficulty == difficulty {
+                    break;
+                }
+                if rating.difficulty < difficulty {
+                    puzzle.puzzle.cells_mut()[index] = 0;
+                    puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
+                    rating = previous_rating;
+                }
+            }
+        } else if rating.difficulty < difficulty {
+            let mut positions: Vec<usize> = (0..CELL_COUNT)
+                .filter(|&index| puzzle.puzzle.cells()[index] != 0)
+                .collect();
+            positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                candidate_seed.rotate_right(11),
+            ));
+
+            for index in positions {
+                if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    return Err(KillerRatingError::Cancelled);
+                }
+                let given = puzzle.puzzle.cells()[index];
+                puzzle.puzzle.cells_mut()[index] = 0;
+                let solution_count = match cancellation {
+                    Some(cancellation) => count_killer_solutions_cancellable(
+                        &puzzle.puzzle,
+                        &puzzle.cages,
+                        2,
+                        cancellation,
+                    ),
+                    None => count_killer_solutions(&puzzle.puzzle, &puzzle.cages, 2),
+                }
+                .map_err(|error| {
+                    if error == KillerSolveError::Cancelled {
+                        KillerRatingError::Cancelled
+                    } else {
+                        KillerRatingError::InvalidPuzzle(error)
+                    }
+                })?;
+                if solution_count != 1 {
+                    puzzle.puzzle.cells_mut()[index] = given;
+                    continue;
+                }
+
+                puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
+                rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
+                if rating.difficulty == difficulty {
+                    break;
+                }
+                if rating.difficulty > difficulty {
+                    puzzle.puzzle.cells_mut()[index] = given;
+                    puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
+                    continue;
+                }
+            }
+        }
+
+        if rating.difficulty == difficulty {
+            puzzle.generator_version = KILLER_RATED_GENERATOR_VERSION;
+            puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
+            return Ok(RatedKillerPuzzle {
+                puzzle,
+                rating,
+                attempts: attempt + 1,
+            });
+        }
+    }
+
+    Err(KillerRatingError::AttemptsExhausted {
+        difficulty,
+        attempts: max_attempts,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum KillerDifficulty {
+    Easy,
+    Medium,
+    Hard,
+    Expert,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum KillerTechnique {
+    Single,
+    CageCombination,
+    LockedCandidate,
+    Pair,
+    Triple,
+    XWing,
+    XYWingOrColoring,
+    Swordfish,
+    BoundedSearch,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KillerRating {
+    pub difficulty: KillerDifficulty,
+    pub highest_technique: KillerTechnique,
+    pub score: u32,
+    pub steps: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KillerRatingError {
+    Generation(KillerGenerationError),
+    InvalidPuzzle(KillerSolveError),
+    InvalidGrid(RatingError),
+    Contradiction,
+    NoUniqueSolution,
+    InvalidAttemptLimit,
+    AttemptsExhausted {
+        difficulty: KillerDifficulty,
+        attempts: u16,
+    },
+    Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +225,7 @@ pub enum KillerGenerationError {
     Solver(KillerSolveError),
     NoSolutionFound,
     CouldNotProduceUniquePuzzle,
+    Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,46 +270,363 @@ pub enum KillerSolveError {
     InvalidCageGivens {
         cage_index: usize,
     },
+    Cancelled,
 }
 
 pub fn generate_unique_killer(seed: u64) -> Result<KillerPuzzle, KillerGenerationError> {
-    let classic =
-        generate_unique(seed, CELL_COUNT).map_err(KillerGenerationError::ClassicGeneration)?;
+    generate_unique_killer_inner(seed, None)
+}
+
+pub fn generate_unique_killer_cancellable(
+    seed: u64,
+    cancellation: &CancellationToken,
+) -> Result<KillerPuzzle, KillerGenerationError> {
+    generate_unique_killer_inner(seed, Some(cancellation))
+}
+
+fn generate_unique_killer_inner(
+    seed: u64,
+    cancellation: Option<&CancellationToken>,
+) -> Result<KillerPuzzle, KillerGenerationError> {
+    let classic = match cancellation {
+        Some(cancellation) => generate_unique_cancellable(seed, CELL_COUNT, cancellation),
+        None => generate_unique(seed, CELL_COUNT),
+    }
+    .map_err(|error| {
+        if error == GenerationError::Cancelled {
+            KillerGenerationError::Cancelled
+        } else {
+            KillerGenerationError::ClassicGeneration(error)
+        }
+    })?;
     let cages = generate_cages(&classic.solution, seed ^ 0x4b49_4c4c_4552)
         .map_err(KillerGenerationError::InvalidCageLayout)?;
-    let mut puzzle = Grid::empty();
+    let mut puzzle = classic.solution;
     let mut positions: Vec<usize> = (0..CELL_COUNT).collect();
     positions.shuffle(&mut ChaCha8Rng::seed_from_u64(seed.rotate_left(23)));
 
     for index in positions {
-        let solutions =
-            count_killer_solutions(&puzzle, &cages, 2).map_err(KillerGenerationError::Solver)?;
-        match solutions {
-            0 => return Err(KillerGenerationError::NoSolutionFound),
-            1 => {
-                return Ok(KillerPuzzle {
-                    puzzle,
-                    solution: classic.solution,
-                    cages,
-                    seed,
-                    generator_version: KILLER_GENERATOR_VERSION,
-                });
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(KillerGenerationError::Cancelled);
+        }
+        let original = puzzle.cells()[index];
+        puzzle.cells_mut()[index] = 0;
+        let solutions = match cancellation {
+            Some(cancellation) => {
+                count_killer_solutions_cancellable(&puzzle, &cages, 2, cancellation)
             }
-            _ => puzzle.cells_mut()[index] = classic.solution.cells()[index],
+            None => count_killer_solutions(&puzzle, &cages, 2),
+        }
+        .map_err(|error| {
+            if error == KillerSolveError::Cancelled {
+                KillerGenerationError::Cancelled
+            } else {
+                KillerGenerationError::Solver(error)
+            }
+        })?;
+        match solutions {
+            1 => {}
+            _ => puzzle.cells_mut()[index] = original,
         }
     }
 
-    if count_killer_solutions(&puzzle, &cages, 2).map_err(KillerGenerationError::Solver)? == 1 {
-        return Ok(KillerPuzzle {
-            puzzle,
-            solution: classic.solution,
-            cages,
-            seed,
-            generator_version: KILLER_GENERATOR_VERSION,
-        });
+    Ok(KillerPuzzle {
+        fingerprint: killer_fingerprint(&puzzle, &cages),
+        puzzle,
+        solution: classic.solution,
+        cages,
+        seed,
+        generator_version: KILLER_GENERATOR_VERSION,
+    })
+}
+
+pub fn killer_fingerprint(puzzle: &Grid, cages: &[Cage]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325;
+    for byte in b"mysudoku-killer-v1"
+        .iter()
+        .copied()
+        .chain(puzzle.cells().iter().copied())
+    {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
     }
 
-    Err(KillerGenerationError::CouldNotProduceUniquePuzzle)
+    for cage in cages {
+        let mut cells = cage.cells.clone();
+        cells.sort_unstable();
+        for byte in cage
+            .target_sum
+            .to_le_bytes()
+            .into_iter()
+            .chain([cells.len() as u8])
+            .chain(cells)
+        {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    hash
+}
+
+impl KillerTechnique {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Single => "single",
+            Self::CageCombination => "cage_combination",
+            Self::LockedCandidate => "locked_candidate",
+            Self::Pair => "pair",
+            Self::Triple => "triple",
+            Self::XWing => "x_wing",
+            Self::XYWingOrColoring => "xy_wing_or_coloring",
+            Self::Swordfish => "swordfish",
+            Self::BoundedSearch => "bounded_search",
+        }
+    }
+
+    fn weight(self) -> u32 {
+        match self {
+            Self::Single => 12,
+            Self::CageCombination => 35,
+            Self::LockedCandidate => 40,
+            Self::Pair => 50,
+            Self::Triple => 65,
+            Self::XWing => 85,
+            Self::XYWingOrColoring => 110,
+            Self::Swordfish => 140,
+            Self::BoundedSearch => 200,
+        }
+    }
+
+    fn difficulty(self) -> KillerDifficulty {
+        match self {
+            Self::Single => KillerDifficulty::Easy,
+            Self::CageCombination | Self::LockedCandidate | Self::Pair => KillerDifficulty::Medium,
+            Self::Triple | Self::XWing | Self::XYWingOrColoring => KillerDifficulty::Hard,
+            Self::Swordfish | Self::BoundedSearch => KillerDifficulty::Expert,
+        }
+    }
+}
+
+pub fn rate_killer(grid: &Grid, cages: &[Cage]) -> Result<KillerRating, KillerRatingError> {
+    rate_killer_inner(grid, cages, None, true)
+}
+
+fn rate_killer_inner(
+    grid: &Grid,
+    cages: &[Cage],
+    cancellation: Option<&CancellationToken>,
+    require_unique_solution: bool,
+) -> Result<KillerRating, KillerRatingError> {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return Err(KillerRatingError::Cancelled);
+    }
+    validate_cage_structure(cages).map_err(|error| {
+        KillerRatingError::InvalidPuzzle(KillerSolveError::InvalidLayout(error))
+    })?;
+    if require_unique_solution {
+        let solution_count = match cancellation {
+            Some(cancellation) => count_killer_solutions_cancellable(grid, cages, 2, cancellation),
+            None => count_killer_solutions(grid, cages, 2),
+        }
+        .map_err(|error| {
+            if error == KillerSolveError::Cancelled {
+                KillerRatingError::Cancelled
+            } else {
+                KillerRatingError::InvalidPuzzle(error)
+            }
+        })?;
+        if solution_count != 1 {
+            return Err(KillerRatingError::NoUniqueSolution);
+        }
+    }
+
+    let mut state = SolverState::new(grid).map_err(KillerRatingError::InvalidGrid)?;
+    let mut highest_technique = KillerTechnique::Single;
+    let mut score = 0;
+    let mut steps = 0_u16;
+
+    while !state.is_solved() {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(KillerRatingError::Cancelled);
+        }
+        if let Some(technique) = apply_cage_combinations(&mut state, cages, cancellation)? {
+            highest_technique = highest_technique.max(technique);
+            score += technique.weight();
+            steps = steps.saturating_add(1);
+            continue;
+        }
+
+        if let Some(technique) =
+            next_logical_deduction(&mut state).map_err(KillerRatingError::InvalidGrid)?
+        {
+            let killer_technique = map_classic_technique(technique);
+            highest_technique = highest_technique.max(killer_technique);
+            score += technique.weight();
+            steps = steps.saturating_add(1);
+            continue;
+        }
+
+        highest_technique = highest_technique.max(KillerTechnique::BoundedSearch);
+        score += KillerTechnique::BoundedSearch.weight();
+        steps = steps.saturating_add(1);
+        break;
+    }
+
+    Ok(KillerRating {
+        difficulty: highest_technique.difficulty(),
+        highest_technique,
+        score,
+        steps,
+    })
+}
+
+fn map_classic_technique(technique: Technique) -> KillerTechnique {
+    match technique {
+        Technique::NakedSingle | Technique::HiddenSingle => KillerTechnique::Single,
+        Technique::LockedCandidate => KillerTechnique::LockedCandidate,
+        Technique::NakedPair | Technique::HiddenPair => KillerTechnique::Pair,
+        Technique::NakedTriple | Technique::HiddenTriple => KillerTechnique::Triple,
+        Technique::XWing => KillerTechnique::XWing,
+        Technique::XYWing | Technique::SimpleColoring => KillerTechnique::XYWingOrColoring,
+        Technique::Swordfish => KillerTechnique::Swordfish,
+        Technique::BoundedSearch => KillerTechnique::BoundedSearch,
+    }
+}
+
+fn apply_cage_combinations(
+    state: &mut SolverState,
+    cages: &[Cage],
+    cancellation: Option<&CancellationToken>,
+) -> Result<Option<KillerTechnique>, KillerRatingError> {
+    for cage in cages {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(KillerRatingError::Cancelled);
+        }
+        let support = cage_assignment_support(state, cage, cancellation)?;
+        for &cell in &cage.cells {
+            let index = usize::from(cell);
+            if state.grid.cells()[index] != 0 {
+                continue;
+            }
+            let unsupported = state.candidates[index] & !support[index];
+            if unsupported != 0 {
+                state
+                    .eliminate(index, unsupported)
+                    .map_err(KillerRatingError::InvalidGrid)?;
+                return Ok(Some(if state.candidates[index].count_ones() == 1 {
+                    KillerTechnique::Single
+                } else {
+                    KillerTechnique::CageCombination
+                }));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn cage_assignment_support(
+    state: &SolverState,
+    cage: &Cage,
+    cancellation: Option<&CancellationToken>,
+) -> Result<[u16; CELL_COUNT], KillerRatingError> {
+    let mut used = 0_u16;
+    let mut remaining_sum = cage.target_sum;
+    let mut empty_cells = Vec::new();
+    for &cell in &cage.cells {
+        let index = usize::from(cell);
+        let digit = state.grid.cells()[index];
+        if digit == 0 {
+            empty_cells.push(index);
+            continue;
+        }
+        let bit = 1 << digit;
+        if used & bit != 0 {
+            return Err(KillerRatingError::Contradiction);
+        }
+        used |= bit;
+        remaining_sum = remaining_sum
+            .checked_sub(u16::from(digit))
+            .ok_or(KillerRatingError::Contradiction)?;
+    }
+
+    empty_cells.sort_by_key(|&index| state.candidates[index].count_ones());
+    let mut support = [0_u16; CELL_COUNT];
+    let mut assignments = Vec::with_capacity(empty_cells.len());
+    if !enumerate_cage_assignments(
+        state,
+        &empty_cells,
+        0,
+        used,
+        remaining_sum,
+        &mut assignments,
+        &mut support,
+        cancellation,
+    ) {
+        return Err(KillerRatingError::Cancelled);
+    }
+    if empty_cells.iter().any(|&index| support[index] == 0) {
+        return Err(KillerRatingError::Contradiction);
+    }
+    Ok(support)
+}
+
+fn enumerate_cage_assignments(
+    state: &SolverState,
+    cells: &[usize],
+    offset: usize,
+    used: u16,
+    remaining_sum: u16,
+    assignments: &mut Vec<(usize, u8)>,
+    support: &mut [u16; CELL_COUNT],
+    cancellation: Option<&CancellationToken>,
+) -> bool {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return false;
+    }
+    if offset == cells.len() {
+        if remaining_sum == 0 {
+            for &(index, digit) in assignments.iter() {
+                support[index] |= 1 << digit;
+            }
+        }
+        return true;
+    }
+
+    let index = cells[offset];
+    for digit in 1_u8..=9 {
+        let bit = 1 << digit;
+        if state.candidates[index] & bit == 0 || used & bit != 0 {
+            continue;
+        }
+        if assignments.iter().any(|&(assigned_index, assigned_digit)| {
+            assigned_digit == digit && peers(index).any(|peer| peer == assigned_index)
+        }) {
+            continue;
+        }
+        let Some(next_sum) = remaining_sum.checked_sub(u16::from(digit)) else {
+            continue;
+        };
+        let next_used = used | bit;
+        let remaining_cells = cells.len() - offset - 1;
+        if !remaining_sum_is_possible(next_sum, next_used, remaining_cells) {
+            continue;
+        }
+
+        assignments.push((index, digit));
+        let completed = enumerate_cage_assignments(
+            state,
+            cells,
+            offset + 1,
+            next_used,
+            next_sum,
+            assignments,
+            support,
+            cancellation,
+        );
+        assignments.pop();
+        if !completed {
+            return false;
+        }
+    }
+    true
 }
 
 pub fn generate_cages(solution: &Grid, seed: u64) -> Result<Vec<Cage>, KillerLayoutError> {
@@ -187,6 +702,27 @@ pub fn count_killer_solutions(
     cages: &[Cage],
     limit: usize,
 ) -> Result<usize, KillerSolveError> {
+    count_killer_solutions_inner(grid, cages, limit, None)
+}
+
+pub fn count_killer_solutions_cancellable(
+    grid: &Grid,
+    cages: &[Cage],
+    limit: usize,
+    cancellation: &CancellationToken,
+) -> Result<usize, KillerSolveError> {
+    count_killer_solutions_inner(grid, cages, limit, Some(cancellation))
+}
+
+fn count_killer_solutions_inner(
+    grid: &Grid,
+    cages: &[Cage],
+    limit: usize,
+    cancellation: Option<&CancellationToken>,
+) -> Result<usize, KillerSolveError> {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return Err(KillerSolveError::Cancelled);
+    }
     grid.validate().map_err(KillerSolveError::InvalidGrid)?;
     validate_cage_structure(cages).map_err(KillerSolveError::InvalidLayout)?;
 
@@ -248,7 +784,16 @@ pub fn count_killer_solutions(
 
     let mut working = *grid;
     let mut count = 0;
-    count_killer_solutions_recursive(&mut working, cages, &cell_cages, limit, &mut count);
+    if !count_killer_solutions_recursive(
+        &mut working,
+        cages,
+        &cell_cages,
+        limit,
+        &mut count,
+        cancellation,
+    ) {
+        return Err(KillerSolveError::Cancelled);
+    }
     Ok(count)
 }
 
@@ -291,14 +836,18 @@ fn count_killer_solutions_recursive(
     cell_cages: &[usize; CELL_COUNT],
     limit: usize,
     count: &mut usize,
-) {
+    cancellation: Option<&CancellationToken>,
+) -> bool {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return false;
+    }
     if *count >= limit {
-        return;
+        return true;
     }
 
     let Some((index, candidates)) = best_killer_cell(grid, cages, cell_cages) else {
         *count += 1;
-        return;
+        return true;
     };
 
     for digit in 1u8..=9 {
@@ -308,13 +857,18 @@ fn count_killer_solutions_recursive(
         }
 
         grid.cells_mut()[index] = digit;
-        count_killer_solutions_recursive(grid, cages, cell_cages, limit, count);
+        let completed =
+            count_killer_solutions_recursive(grid, cages, cell_cages, limit, count, cancellation);
         grid.cells_mut()[index] = 0;
+        if !completed {
+            return false;
+        }
 
         if *count >= limit {
-            return;
+            return true;
         }
     }
+    true
 }
 
 fn best_killer_cell(
@@ -556,11 +1110,33 @@ mod tests {
     }
 
     #[test]
+    fn killer_rating_uses_exact_cage_combinations() {
+        let solution = generate_unique(7, 81).expect("a full grid is a valid puzzle");
+        let single_cell_cages: Vec<Cage> = solution
+            .solution
+            .cells()
+            .iter()
+            .enumerate()
+            .map(|(index, &digit)| Cage {
+                target_sum: u16::from(digit),
+                cells: vec![index as u8],
+            })
+            .collect();
+        let rating = rate_killer(&Grid::empty(), &single_cell_cages)
+            .expect("cage sums should determine a unique solution");
+
+        assert_eq!(rating.difficulty, KillerDifficulty::Easy);
+        assert_eq!(rating.highest_technique, KillerTechnique::Single);
+        assert!(rating.steps > 0);
+    }
+
+    #[test]
     fn killer_generation_is_seeded_and_has_one_solution() {
         let first = generate_unique_killer(123).expect("generator should reach a unique puzzle");
         let second = generate_unique_killer(123).expect("same seed should reproduce");
 
         assert_eq!(first, second);
+        assert_ne!(first.fingerprint, 0);
         assert!(first.solution.is_complete_solution());
         assert!(validate_cages(&first.solution, &first.cages).is_ok());
         assert_eq!(
@@ -575,5 +1151,59 @@ mod tests {
                 .zip(first.solution.cells())
                 .all(|(&given, &answer)| given == 0 || given == answer)
         );
+    }
+
+    #[test]
+    fn killer_generator_produces_unique_samples_for_all_four_levels() {
+        let samples = [
+            (1, KillerDifficulty::Easy),
+            (1, KillerDifficulty::Medium),
+            (27, KillerDifficulty::Hard),
+            (123, KillerDifficulty::Expert),
+        ];
+
+        for (seed, difficulty) in samples {
+            let generated = generate_killer_at_difficulty(seed, difficulty, 1)
+                .expect("seed fixture should produce its expected Killer level");
+            assert_eq!(generated.rating.difficulty, difficulty);
+            assert_eq!(
+                count_killer_solutions(&generated.puzzle.puzzle, &generated.puzzle.cages, 2),
+                Ok(1)
+            );
+            assert_eq!(
+                generated.puzzle.fingerprint,
+                killer_fingerprint(&generated.puzzle.puzzle, &generated.puzzle.cages)
+            );
+            let regenerated = generate_killer_at_difficulty(generated.puzzle.seed, difficulty, 1)
+                .expect("reported Killer seed should reproduce its rated puzzle");
+            assert_eq!(generated.puzzle, regenerated.puzzle);
+            assert_eq!(generated.rating, regenerated.rating);
+        }
+    }
+
+    #[test]
+    fn killer_generation_and_solver_stop_when_cancelled() {
+        let cancellation = CancellationToken::default();
+        cancellation.cancel();
+
+        assert_eq!(
+            count_killer_solutions_cancellable(&Grid::empty(), &[], 2, &cancellation),
+            Err(KillerSolveError::Cancelled)
+        );
+        assert_eq!(
+            generate_killer_at_difficulty_cancellable(1, KillerDifficulty::Easy, 10, &cancellation),
+            Err(KillerRatingError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn killer_generator_reports_when_the_requested_rating_is_not_reached() {
+        assert!(matches!(
+            generate_killer_at_difficulty(1, KillerDifficulty::Hard, 1),
+            Err(KillerRatingError::AttemptsExhausted {
+                difficulty: KillerDifficulty::Hard,
+                attempts: 1
+            })
+        ));
     }
 }

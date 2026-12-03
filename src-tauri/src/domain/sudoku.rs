@@ -1,6 +1,8 @@
 use rand::{SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 
+use super::cancellation::CancellationToken;
+
 pub const CELL_COUNT: usize = 81;
 pub const GENERATOR_VERSION: u16 = 1;
 const ALL_DIGITS: u16 = 0b11_1111_1110;
@@ -19,6 +21,7 @@ pub enum GenerationError {
     InvalidClueTarget { target: usize },
     TargetNotReached { target: usize, actual: usize },
     NoSolutionFound,
+    Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,20 +100,59 @@ pub fn count_solutions(grid: &Grid, limit: usize) -> usize {
 
     let mut working = *grid;
     let mut count = 0;
-    count_solutions_recursive(&mut working, limit, &mut count);
+    count_solutions_recursive(&mut working, limit, &mut count, None);
     count
 }
 
+pub fn count_solutions_cancellable(
+    grid: &Grid,
+    limit: usize,
+    cancellation: &CancellationToken,
+) -> Result<usize, GenerationError> {
+    if cancellation.is_cancelled() {
+        return Err(GenerationError::Cancelled);
+    }
+    if limit == 0 || grid.validate().is_err() {
+        return Ok(0);
+    }
+
+    let mut working = *grid;
+    let mut count = 0;
+    if !count_solutions_recursive(&mut working, limit, &mut count, Some(cancellation)) {
+        return Err(GenerationError::Cancelled);
+    }
+    Ok(count)
+}
+
 pub fn generate_unique(seed: u64, target_clues: usize) -> Result<Puzzle, GenerationError> {
+    generate_unique_inner(seed, target_clues, None)
+}
+
+pub fn generate_unique_cancellable(
+    seed: u64,
+    target_clues: usize,
+    cancellation: &CancellationToken,
+) -> Result<Puzzle, GenerationError> {
+    generate_unique_inner(seed, target_clues, Some(cancellation))
+}
+
+fn generate_unique_inner(
+    seed: u64,
+    target_clues: usize,
+    cancellation: Option<&CancellationToken>,
+) -> Result<Puzzle, GenerationError> {
     if !(17..=CELL_COUNT).contains(&target_clues) {
         return Err(GenerationError::InvalidClueTarget {
             target: target_clues,
         });
     }
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return Err(GenerationError::Cancelled);
+    }
 
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut solution = Grid::empty();
-    if !fill_randomly(&mut solution, &mut rng) {
+    if !fill_randomly(&mut solution, &mut rng, cancellation)? {
         return Err(GenerationError::NoSolutionFound);
     }
 
@@ -119,13 +161,20 @@ pub fn generate_unique(seed: u64, target_clues: usize) -> Result<Puzzle, Generat
     positions.shuffle(&mut rng);
 
     for index in positions {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(GenerationError::Cancelled);
+        }
         if puzzle.clue_count() <= target_clues {
             break;
         }
 
         let original = puzzle.0[index];
         puzzle.0[index] = 0;
-        if count_solutions(&puzzle, 2) != 1 {
+        let solution_count = match cancellation {
+            Some(cancellation) => count_solutions_cancellable(&puzzle, 2, cancellation)?,
+            None => count_solutions(&puzzle, 2),
+        };
+        if solution_count != 1 {
             puzzle.0[index] = original;
         }
     }
@@ -147,18 +196,26 @@ pub fn fingerprint(grid: &Grid) -> u64 {
     })
 }
 
-fn count_solutions_recursive(grid: &mut Grid, limit: usize, count: &mut usize) {
+fn count_solutions_recursive(
+    grid: &mut Grid,
+    limit: usize,
+    count: &mut usize,
+    cancellation: Option<&CancellationToken>,
+) -> bool {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return false;
+    }
     if *count >= limit {
-        return;
+        return true;
     }
 
     let Some((index, candidates)) = best_empty_cell(grid) else {
         *count += 1;
-        return;
+        return true;
     };
 
     if candidates == 0 {
-        return;
+        return true;
     }
 
     for digit in 1..=9 {
@@ -168,21 +225,32 @@ fn count_solutions_recursive(grid: &mut Grid, limit: usize, count: &mut usize) {
         }
 
         grid.0[index] = digit;
-        count_solutions_recursive(grid, limit, count);
+        let completed = count_solutions_recursive(grid, limit, count, cancellation);
         grid.0[index] = 0;
+        if !completed {
+            return false;
+        }
 
         if *count >= limit {
-            return;
+            return true;
         }
     }
+    true
 }
 
-fn fill_randomly(grid: &mut Grid, rng: &mut ChaCha8Rng) -> bool {
+fn fill_randomly(
+    grid: &mut Grid,
+    rng: &mut ChaCha8Rng,
+    cancellation: Option<&CancellationToken>,
+) -> Result<bool, GenerationError> {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return Err(GenerationError::Cancelled);
+    }
     let Some((index, candidates)) = best_empty_cell(grid) else {
-        return true;
+        return Ok(true);
     };
     if candidates == 0 {
-        return false;
+        return Ok(false);
     }
 
     let mut digits: Vec<u8> = (1..=9)
@@ -192,13 +260,13 @@ fn fill_randomly(grid: &mut Grid, rng: &mut ChaCha8Rng) -> bool {
 
     for digit in digits {
         grid.0[index] = digit;
-        if fill_randomly(grid, rng) {
-            return true;
+        if fill_randomly(grid, rng, cancellation)? {
+            return Ok(true);
         }
         grid.0[index] = 0;
     }
 
-    false
+    Ok(false)
 }
 
 fn best_empty_cell(grid: &Grid) -> Option<(usize, u16)> {
@@ -251,6 +319,7 @@ pub(super) fn peers(index: usize) -> impl Iterator<Item = usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::cancellation::CancellationToken;
 
     const KNOWN_PUZZLE: &str =
         "530070000600195000098000060800060003400803001700020006060000280000419005000080079";
@@ -309,6 +378,20 @@ mod tests {
         assert_eq!(
             generate_unique(1, 16),
             Err(GenerationError::InvalidClueTarget { target: 16 })
+        );
+    }
+
+    #[test]
+    fn generation_and_solution_counting_stop_when_cancelled() {
+        let cancellation = CancellationToken::default();
+        cancellation.cancel();
+        assert_eq!(
+            generate_unique_cancellable(1, 40, &cancellation),
+            Err(GenerationError::Cancelled)
+        );
+        assert_eq!(
+            count_solutions_cancellable(&Grid::empty(), 2, &cancellation),
+            Err(GenerationError::Cancelled)
         );
     }
 }

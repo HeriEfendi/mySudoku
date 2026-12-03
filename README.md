@@ -2,9 +2,11 @@
 
 Aplikasi Sudoku offline-first untuk Android dan desktop. Spesifikasi produk ada di [PRD.md](./PRD.md), daftar progres di [IMPLEMENTATION_CHECKLIST.md](./IMPLEMENTATION_CHECKLIST.md), dan pedoman AI/developer di [AGENTS.md](./AGENTS.md).
 
+Metode rating: [Classic](./src-tauri/CLASSIC_RATING.md) dan [Killer](./src-tauri/KILLER_RATING.md).
+
 ## Status
 
-Implementasi sedang berjalan pada Tahap 0. Kode aplikasi berada langsung di root (`src/` dan `src-tauri/`), tanpa folder `frontend/`. Saat ini tersedia fondasi Tauri v2 + Vue 3 + TypeScript, generator Classic berbasis seed, generator Killer seeded dengan pemeriksaan solusi unik, validasi kandang, DTO IPC, dan layar laboratorium internal untuk kedua mode. Tingkat kesulitan belum diklasifikasikan; penyimpanan progres baru terhubung untuk Classic; layar laboratorium bukan UI produk final.
+Implementasi sedang berjalan pada Tahap 0. Kode aplikasi berada langsung di root (`src/` dan `src-tauri/`), tanpa folder `frontend/`. Generator Classic dan Killer seeded memiliki rating yang menargetkan tingkat dan pemeriksaan solusi unik; seed kandidat dapat dipakai untuk reproduksi. Laboratorium internal menyediakan pilihan tingkat, seed acak perangkat, pembatalan generasi, dan kontrol jendela desktop. Penyimpanan progres SQLite saat ini hanya mendukung Classic; layar laboratorium bukan UI produk final.
 
 ## Prasyarat
 
@@ -39,11 +41,22 @@ npm run build
 Tes Rust domain:
 
 ```sh
-cd src-tauri
-cargo fmt -- --check
-cargo test
-cargo check
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo check --manifest-path src-tauri/Cargo.toml
 ```
+
+Benchmark generator release di desktop:
+
+```sh
+MY_SUDOKU_BENCH_MODE=all \
+MY_SUDOKU_BENCH_SAMPLES=20 \
+MY_SUDOKU_CLASSIC_MAX_ATTEMPTS=1000 \
+MY_SUDOKU_KILLER_MAX_ATTEMPTS=200 \
+cargo run --manifest-path src-tauri/Cargo.toml --release --example generator_benchmark
+```
+
+`MY_SUDOKU_BENCH_MODE` menerima `classic`, `killer`, atau `all`. Benchmark mencetak jumlah sukses/gagal, p50/p95, seed hasil, dan jumlah percobaan; gunakan perangkat target saat menetapkan batas produksi.
 
 ## Build platform
 

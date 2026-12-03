@@ -15,6 +15,7 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            app.manage(commands::GenerationRegistry::default());
             let app_data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data_dir)?;
             app.manage(storage::GameStore::open(
@@ -24,7 +25,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::classic::generate_classic_unique_puzzle,
+            commands::classic::generate_classic_rated_puzzle,
+            commands::classic::create_random_seed,
             commands::killer::generate_killer_unique_puzzle,
+            commands::killer::generate_killer_rated_puzzle,
+            commands::cancel_generation,
             commands::storage::save_active_game,
             commands::storage::load_active_game,
             commands::storage::delete_active_game

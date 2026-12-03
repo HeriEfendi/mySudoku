@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
-import { generateKillerUniquePuzzle } from './killerGenerator'
+import { generateKillerRatedPuzzle, generateKillerUniquePuzzle } from './killerGenerator'
 import type { GeneratedKillerPuzzleDto } from './GeneratedKillerPuzzleDto'
+import type { RatedKillerPuzzleDto } from './RatedKillerPuzzleDto'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn<typeof invoke>() }))
 
@@ -16,6 +17,16 @@ const validPuzzle: GeneratedKillerPuzzleDto = {
   cages: solution.map((digit, cell) => ({ targetSum: digit, cells: [cell] })),
   seed: '42',
   generatorVersion: 1,
+  fingerprint: '123',
+}
+const ratedPuzzle: RatedKillerPuzzleDto = {
+  ...validPuzzle,
+  generatorVersion: 2,
+  difficulty: 'hard',
+  difficultyRating: 800,
+  highestTechnique: 'triple',
+  ratingSteps: 40,
+  attempts: 2,
 }
 
 describe('generateKillerUniquePuzzle', () => {
@@ -38,5 +49,19 @@ describe('generateKillerUniquePuzzle', () => {
     await expect(generateKillerUniquePuzzle('42')).rejects.toThrow(
       'Generator Killer mengembalikan data puzzle yang tidak valid.',
     )
+  })
+
+  it('requests and validates the selected rated difficulty', async () => {
+    invokeMock.mockResolvedValue(ratedPuzzle)
+
+    await expect(generateKillerRatedPuzzle('42', 'hard', 100, 'request-1')).resolves.toEqual(
+      ratedPuzzle,
+    )
+    expect(invokeMock).toHaveBeenCalledWith('generate_killer_rated_puzzle', {
+      seed: '42',
+      difficulty: 'hard',
+      maxAttempts: 100,
+      requestId: 'request-1',
+    })
   })
 })

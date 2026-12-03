@@ -40,6 +40,9 @@ penghitung solusi sebelum puzzle hasil generator diterima.
 
 Fixture tes di `src/domain/classic_rating.rs` mencakup keenam tingkat. Setiap
 fixture diperiksa agar hanya memiliki satu solusi dan teknik tertingginya sesuai
-harapan. Modul rating ini belum membuat generator target jumlah petunjuk
-mengulang kandidat sampai mencapai tingkat yang diminta; integrasi generator
-dan penetapan batas performanya masih menjadi pekerjaan terpisah.
+harapan. Generator berating v4 mencoba kandidat seeded sampai batas yang
+diminta, menyesuaikan petunjuk tanpa mengubah solusi, dan hanya mengembalikan
+puzzle setelah rating tepat cocok. Jika petunjuk dihapus, keunikan dicek ulang;
+jika petunjuk ditambah, nilainya diambil dari solusi yang sama. Seed kandidat
+akhir dapat dipakai untuk mereproduksi puzzle secara langsung. Batas percobaan
+yang habis dilaporkan sebagai kegagalan, bukan sebagai rating yang lebih mudah.

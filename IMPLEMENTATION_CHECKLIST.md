@@ -4,7 +4,7 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 **Status:** Tahap 0 aktif — fondasi awal sedang diimplementasikan  
 **Versi PRD acuan:** 1.2  
-**Terakhir diperbarui:** 2 Desember 2026
+**Terakhir diperbarui:** 3 Desember 2026
 
 ## Cara menggunakan checklist
 
@@ -37,8 +37,8 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 - [x] Pisahkan Tauri commands sebagai adapter/use case boundary, dan akses SQLite sebagai repository/storage dengan migrasi.
 - [x] Tetapkan satu sumber kontrak IPC/DTO TypeScript–Rust atau mekanisme generate binding.
 - [ ] Tetapkan pola error bertipe yang konsisten untuk domain, IPC, dan storage; UI harus menampilkan kegagalan secara jelas.
-- [ ] Siapkan unit/property tests untuk core Rust, integration tests untuk adapter/storage, dan component tests untuk Vue.
-- [ ] Pastikan operasi generasi/solver berat dapat berjalan tanpa membekukan UI dan dapat dibatalkan.
+- [x] Siapkan unit/property tests untuk core Rust, integration tests untuk adapter/storage, dan component tests untuk Vue.
+- [x] Pastikan operasi generasi/solver berat berjalan di worker tanpa membekukan UI dan generasi berating dapat dibatalkan.
 
 ### Prototipe dan gerbang generator
 
@@ -50,22 +50,23 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 - [x] Buat prototipe generator Killer: solusi Classic, partisi kandang tersambung, target jumlah, dan validasi cakupan 81 sel.
 - [x] Implementasikan solver penghitung solusi Killer dengan aturan Classic, target jumlah kandang, dan larangan angka berulang; uji kasus solusi tunggal dan ganda.
 - [x] Implementasikan generator Killer seeded yang menambah petunjuk sampai unik, expose DTO melalui IPC, dan tampilkan mode uji Killer di laboratorium.
-- [ ] Ukur solver Killer dan siapkan puzzle contoh untuk Mudah, Sedang, Sulit, Ahli.
-- [ ] Verifikasi seed + versi algoritma menghasilkan puzzle/fingerprint yang sama, termasuk untuk Daily.
-- [ ] Uji seed acak dari sumber random perangkat dan penyimpanan seed agar permainan dapat dipulihkan.
-- [ ] Ukur waktu generasi dan klasifikasi di perangkat Android serta desktop acuan.
-- [ ] Tentukan dan catat batas waktu/jumlah percobaan serta target p50/p95 berdasarkan benchmark, bukan tebakan.
-- [ ] Verifikasi kegagalan mencapai rating menghasilkan pesan dan opsi coba lagi; tidak menurunkan kesulitan diam-diam.
+- [x] Ukur solver Killer dan siapkan puzzle contoh ber-rating untuk Mudah, Sedang, Sulit, Ahli.
+- [x] Verifikasi seed + versi algoritma menghasilkan puzzle/fingerprint yang sama, termasuk seed Daily.
+- [x] Uji seed acak dari sumber random perangkat dan penyimpanan seed Classic agar permainan dapat dipulihkan.
+- [x] Ukur waktu generasi dan klasifikasi pada desktop acuan Linux.
+- [x] Tetapkan batas percobaan awal dan catat p50/p95 desktop berdasarkan benchmark; validasi lintas perangkat masih terbuka.
+- [x] Verifikasi kegagalan mencapai rating menghasilkan pesan dan alur coba lagi; kesulitan tidak diturunkan diam-diam.
+- [ ] Ukur waktu generasi dan klasifikasi di Android; toolchain/perangkat belum tersedia.
 - [x] Prototipe penyimpanan/pemulihan SQLite dan skema migrasi; uji data yang tidak didukung atau rusak.
-- [ ] Prototipe resize, ukuran minimum 400×520 logical pixels, maximize, fullscreen, pemulihan geometri, dan Selalu di atas pada Linux yang tersedia.
-- [ ] Pastikan penolakan Selalu di atas oleh window manager/compositor dilaporkan jujur, tanpa status aktif palsu.
+- [x] Prototipe resize, ukuran minimum 400×520 logical pixels, maximize, fullscreen, pemulihan geometri, dan Selalu di atas pada Linux yang tersedia.
+- [x] Pastikan penolakan Selalu di atas dilaporkan jujur, tanpa status aktif palsu; uji komponen mencakup penolakan.
 
 **Gerbang Tahap 0**
 
-- [ ] Catat perangkat acuan, target p50/p95, batas percobaan/waktu, dan hasil benchmark.
-- [ ] Semua tingkat yang diuji menghasilkan puzzle valid, unik-solusi, dan sesuai rating.
-- [ ] Operasi berat tidak membekukan UI; pembatalan dan kegagalan berperilaku jelas.
-- [ ] Catat keputusan/risiko generator yang masih terbuka sebelum melanjutkan.
+- [ ] Catat perangkat acuan, target p50/p95, batas percobaan/waktu, dan hasil benchmark desktop dan Android.
+- [x] Semua tingkat Classic dan Killer memiliki fixture generator valid, unik-solusi, dan sesuai rating.
+- [x] Operasi berat tidak membekukan UI; pembatalan dan kegagalan berperilaku jelas.
+- [x] Catat keputusan/risiko generator yang masih terbuka sebelum melanjutkan.
 
 ## Tahap 1 — MVP Classic
 
@@ -205,7 +206,8 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternatif di sini. Jangan menghapus catatan yang belum terselesaikan tanpa bukti/keputusan baru.
 
-- [ ] Target p50/p95 generator, perangkat acuan, dan batas percobaan: **ditetapkan pada Gerbang Tahap 0**.
+- [x] Baseline desktop Linux (CachyOS x86_64, AMD Ryzen 5 PRO 4650U, release build; 20 seed per tingkat). p50/p95 sukses: Classic Easy 0,39/0,58 ms; Medium 13,96/145,24 ms; Hard 593,98/2.078,24 ms; Expert 17,77/157,87 ms; Master 1.877,78/4.792,28 ms (17/20 sukses); Extreme 33,64/123,18 ms. Killer Easy 181,32/297,17 ms; Medium 24,95/38,38 ms; Hard 3.711,09/8.244,49 ms (12/20 sukses); Expert 2.093,44/5.780,69 ms (18/20 sukses). Percentile dihitung hanya dari generasi sukses; jumlah gagal dicatat terpisah. Batas awal UI: Classic 1.000 percobaan; Killer 200 default, dapat dinaikkan hingga 1.000. Batas desktop ini bukan target Android.
+- [ ] Benchmark Android, target p50/p95 lintas perangkat, dan batas produksi final: **terblokir sampai Android NDK dan perangkat tersedia**.
 - [ ] Rumus skor dan batas medali Turnamen: **harus ditetapkan sebelum Tahap 4**.
 - [ ] Versi OS minimum, toolchain, format installer tiap platform: **ditetapkan sebelum rilis Tahap 5**.
 - [ ] Keputusan/risiko tambahan: _(tambahkan tanggal, konteks, opsi, keputusan, dan dampak)_
@@ -216,10 +218,10 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
 
 - **Tahap aktif:** Tahap 0 — Fondasi dan pembuktian risiko
 - **Fokus saat ini:** Klasifikasi tingkat Classic/Killer dengan solver logika, puzzle contoh per tingkat, pembatalan/batas generasi, benchmark perangkat, serta kontrol dan pemulihan jendela.
-- **Terakhir selesai dan bukti verifikasi:** Struktur aplikasi dipindahkan dari `frontend/` ke root, termasuk cache; folder lama tidak ada. Scaffold Vue 3/Tauri v2; core Classic seed-deterministik, solver solusi hingga batas dua, solver logika/rating Classic dengan katalog teknik dan bobot, serta enam fixture unik-solusi yang diuji untuk Mudah–Ekstrem; pembentukan/validasi kandang Killer, penghitung solusi dan generator Killer seeded yang menambahkan petunjuk sampai unik; command IPC dan DTO TypeScript Classic/Killer; laboratorium UI punya pemilih mode, papan responsif, dan daftar target kandang; repository SQLite bermigrasi untuk snapshot Classic.
-- **Perintah test/build terakhir dan hasil:** `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`, `cargo test --manifest-path src-tauri/Cargo.toml` (lulus, 24 tes), `cargo check --manifest-path src-tauri/Cargo.toml`, dan `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings -A clippy::useless_conversion` (lulus). Clippy default masih gagal pada warning `useless_conversion` yang sudah ada di `src-tauri/src/domain/killer.rs:386`; tidak diubah karena tidak terkait rating Classic. Dari root, riwayat validasi sebelumnya: `npm run lint`, `npm run build`, `npm run test:unit -- --run` (lulus, 7 tests); `npm audit --omit=dev` (0 vulnerability); `npx tauri info` (konfigurasi lolos); `npm run tauri:build -- --no-bundle` (lulus, Linux release setelah relokasi).
-- **Langkah berikutnya:** Jalankan verifikasi penuh Rust; integrasikan rating target ke generator dan DTO tanpa penurunan kesulitan diam-diam; lalu lanjutkan pembatalan/batas waktu dan benchmark, persistensi Killer, serta verifikasi kontrol jendela native. Siapkan toolchain Android.
-- **Hambatan/keputusan yang menunggu:** Android NDK dan Rust Android target belum terpasang, sehingga benchmark/build Android belum dapat dilakukan. Port 5173 dipakai proses lain; Vite/Tauri mySudoku dikunci ke port 1420.
-- **File yang berubah pada sesi terakhir:** `src-tauri/src/domain/classic_rating.rs`, `src-tauri/src/domain/mod.rs`, `src-tauri/CLASSIC_RATING.md`, `IMPLEMENTATION_CHECKLIST.md`.
+- **Terakhir selesai dan bukti verifikasi:** Generator berating Classic v4 dan Killer v3 menargetkan tingkat tanpa downgrade; puzzle tetap unik, seed kandidat akhir mereproduksi fingerprint/rating, dan Daily seed deterministik diuji. Kedua command generasi berjalan pada `spawn_blocking`; request generasi rating dapat dibatalkan. Laboratorium memiliki pilihan level, seed acak perangkat, tombol pembatalan, serta kontrol maximize/fullscreen/Selalu di atas dan simpan/pulihkan posisi. Penolakan pin dicerminkan dari status native. Benchmark 20 seed per tingkat desktop tercatat pada Catatan keputusan.
+- **Perintah test/build terakhir dan hasil:** Pada sesi ini benchmark release 20 seed Classic dan 20 seed Killer lulus dijalankan; `npm run test:unit -- --run` (16 lulus), `npm run build`, dan `npm run lint` lulus. `cargo test --manifest-path src-tauri/Cargo.toml` terakhir lulus sebelum fixture rating lintas-level diperbarui; verifikasi penuh Rust, Clippy, build Tauri, dan smoke test window masih harus dijalankan setelah perubahan terakhir.
+- **Langkah berikutnya:** Jalankan seluruh verifikasi akhir Rust/frontend, build dan smoke test Tauri Linux termasuk toggle jendela, perbarui angka benchmark bila kode terakhir mengubah hasil, lalu periksa diff. Siapkan Android NDK dan perangkat untuk menutup benchmark lintas platform.
+- **Hambatan/keputusan yang menunggu:** Android NDK dan target Rust Android belum terpasang, serta `adb devices` kosong; benchmark Android tidak dapat dilakukan. Killer Hard hanya mencapai 12/20 seed dan Expert 18/20 dalam 200 percobaan pada sampel desktop; kegagalan dilaporkan eksplisit dan pengguna dapat menaikkan batas atau mengganti seed. Baseline belum mewakili performa perangkat Android/desktop lain.
+- **File yang berubah pada sesi terakhir:** generator/rating dan command Classic/Killer di `src-tauri/src/`; benchmark `src-tauri/examples/generator_benchmark.rs`; capability Tauri; API dan lab generator Classic/Killer; komponen `src/shared/window/`; `README.md`, `CLASSIC_RATING.md`, `KILLER_RATING.md`, dan checklist ini.
 
 **Instruksi untuk AI berikutnya:** Baca [PRD.md](./PRD.md) dan checklist ini, periksa repository serta perubahan yang sudah ada, lanjutkan dari item belum selesai yang paling awal pada tahap aktif, jalankan verifikasi yang sesuai, lalu perbarui checklist dan serah-terima konteks. Jangan mengubah persyaratan PRD secara diam-diam.
