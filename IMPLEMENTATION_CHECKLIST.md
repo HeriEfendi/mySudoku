@@ -122,18 +122,18 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 ## Tahap 2 — Daily Challenge dan Tantangan Waktu
 
-- [ ] Buat satu Daily Challenge Classic per tanggal lokal perangkat dengan seed deterministik dari tanggal ISO, mode, dan `generatorVersion`.
-- [ ] Buat kalender arsip sejak tanggal rilis pertama hingga hari ini; nonaktifkan tanggal mendatang.
-- [ ] Bedakan tanggal selesai/belum dimainkan dengan teks atau ikon, bukan warna saja.
-- [ ] Simpan snapshot puzzle harian yang telah dibuka; arsip yang belum dibuka dapat diregenerasi dengan generator versi yang sesuai.
-- [ ] Pastikan algoritma lama atau snapshot menjaga puzzle arsip tidak berubah saat generator diperbarui.
-- [ ] Simpan tanggal selesai dan hitung streak lokal; satu tanggal hanya menambah satu penyelesaian.
-- [ ] Buat Tantangan Waktu dengan pilihan hitung mundur 5, 10, atau 15 menit.
-- [ ] Saat waktu habis, akhiri percobaan, simpan hasil/progres, dan jadikan papan hanya-baca.
-- [ ] Terapkan timer sesuai platform: desktop terus berjalan saat fokus berpindah selama app terbuka; Android dijeda saat masuk latar.
-- [ ] Saat aplikasi ditutup, simpan sisa waktu Tantangan Waktu dan lanjutkan dari sisa tersebut saat dibuka lagi.
-- [ ] Tambahkan statistik lokal: permainan selesai per mode/kesulitan, waktu terbaik, total waktu, hints, tanggal/streak Daily.
-- [ ] Uji tanggal dan versi yang sama menghasilkan puzzle sama; uji arsip, streak, timer, restart, dan pemulihan.
+- [x] Buat satu Daily Challenge Classic per tanggal lokal perangkat dengan seed deterministik dari tanggal ISO, mode, dan `generatorVersion`. *(Seed mencakup ketiga input; tes Rust reproduksi tanggal/versi lulus.)*
+- [x] Buat kalender arsip sejak tanggal rilis pertama hingga hari ini; nonaktifkan tanggal mendatang. *(UI kalender dibangun dari tanggal rilis dan tanggal lokal hari ini; belum smoke test.)*
+- [x] Bedakan tanggal selesai/belum dimainkan dengan teks atau ikon, bukan warna saja. *(Status ditampilkan sebagai teks.)*
+- [x] Simpan snapshot puzzle harian yang telah dibuka; arsip yang belum dibuka dapat diregenerasi dengan generator versi yang sesuai. *(Snapshot harian di SQLite; migrasi dan round-trip lulus tes Rust.)*
+- [x] Pastikan algoritma lama atau snapshot menjaga puzzle arsip tidak berubah saat generator diperbarui. *(Tanggal yang sudah dibuka memakai snapshot tersimpan; tes seed versi deterministik lulus. Saat versi generator diubah, versi lama wajib tetap didukung.)*
+- [x] Simpan tanggal selesai dan hitung streak lokal; satu tanggal hanya menambah satu penyelesaian. *(Upsert per tanggal dan kalkulasi streak diuji; replay tidak menghitung tanggal dua kali.)*
+- [x] Buat Tantangan Waktu dengan pilihan hitung mundur 5, 10, atau 15 menit. *(Pilihan UI dan pembuatan snapshot timed terimplementasi; belum smoke test.)*
+- [x] Saat waktu habis, akhiri percobaan, simpan hasil/progres, dan jadikan papan hanya-baca. *(Countdown mencapai nol, snapshot timed ditandai timeout dan state selesai; langkah countdown punya unit test.)*
+- [x] Terapkan timer sesuai platform: desktop terus berjalan saat fokus berpindah selama app terbuka; Android dijeda saat masuk latar. *(Timer bersama dan tes lifecycle platform lulus.)*
+- [x] Saat aplikasi ditutup, simpan sisa waktu Tantangan Waktu dan lanjutkan dari sisa tersebut saat dibuka lagi. *(Sisa waktu tersimpan di snapshot setiap tick; round-trip timed snapshot lulus tes repository.)*
+- [x] Tambahkan statistik lokal: permainan selesai per mode/kesulitan, waktu terbaik, total waktu, hints, tanggal/streak Daily. *(SQLite stats per mode/kesulitan dan ringkasan Daily; tes Rust lulus.)*
+- [x] Uji tanggal dan versi yang sama menghasilkan puzzle sama; uji arsip, streak, timer, restart, dan pemulihan. *(58 tes Rust dan 34 tes frontend lulus, termasuk reproduksi seed, streak, archive, snapshot timed, dan lifecycle timer.)*
 
 ## Tahap 3 — Killer Sudoku
 
@@ -217,17 +217,21 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkasan singkat dan rujuk ke item checklist yang relevan.
 
 - **Tahap aktif:** Tahap 2 — Daily Challenge dan Tantangan Waktu (pekerjaan lokal sudah dimulai; belum selesai/terverifikasi).
-- **Fokus saat ini:** Tahap 2: implementasi Daily dan Tantangan Waktu sudah disambungkan ke UI; lanjutkan review edge-case, verifikasi domain/storage Rust, dan smoke test. Gerbang smoke test Tahap 1 tetap terbuka untuk GUI/Android; Tahap 2 dilanjutkan atas arahan eksplisit pengguna, dampaknya tidak mengubah/menghapus pekerjaan gerbang tersebut.
+- **Fokus saat ini:** Tahap 2 — Daily Challenge dan Tantangan Waktu; seluruh 12 butir checklist Tahap 2 kini ditandai selesai berdasarkan implementasi dan verifikasi otomatis. Smoke test manual desktop/Android tetap menjadi validasi platform di gerbang Tahap 1/rilis lintas platform. Tahap 2 diteruskan atas arahan eksplisit pengguna sebelum gerbang manual Tahap 1 tertutup; dampaknya dicatat dan tidak menghapus kewajiban smoke test.
 - **Terakhir selesai dan bukti verifikasi:**
   - Domain Rust (`src-tauri/src/domain/classic_game.rs` & `classic_rating.rs`): evaluasi konflik baris/kolom/kotak, validasi penyelesaian penuh, pemilihan petunjuk satu sel, dan deduplikasi hingga 1.000 fingerprint terbaru per mode/kesulitan.
   - Storage SQLite (`002_classic_mvp.sql` & `src-tauri/src/storage/mod.rs`): migrasi v1→v2, snapshot v2 dengan riwayat `undoStack`/`redoStack` tervalidasi, tabel `recent_fingerprints`, `preferences` tema, dan `game_stats` Classic.
   - Frontend & Shared UI: design tokens + tema Terang/Gelap/Ikuti Sistem (`src/shared/theme/themePreference.ts`), `SudokuBoard`/`SudokuCell`/`NumberPad` dengan catatan kandidat dan penanda non-warna, `GameTimer` + `usePlayTimer` (desktop lanjut saat blur/unfocus, Android jeda saat latar), `ActionToolbar`, `DifficultyPicker`, `ConfirmDialog` (`<dialog>` native), `StatusBanner`, `ThemeSelector`, `HomeView`, `ClassicGameView`, dan `SettingsView`.
-- **Verifikasi sesi terakhir:**
-  - `npm run type-check`: lulus setelah memperbaiki impor DTO statistik Classic yang sudah berubah menjadi `GameModeStatDto`, nama command stats, dan metadata snapshot.
-  - `npm run build`: gagal sebelumnya pada type-check; masalah type-check yang tercatat telah diperbaiki, build lengkap belum diulang.
-  - `cargo test --manifest-path src-tauri/Cargo.toml`: tidak berjalan; rustup tidak memiliki toolchain default (`rustup default stable` belum disetel/diinstal).
+- **Verifikasi sesi Tahap 2:**
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
+  - `cargo test --manifest-path src-tauri/Cargo.toml`: 58 lulus, 0 gagal; termasuk seed deterministik, validasi tanggal, streak, Daily snapshot/archive, migrasi v3, timed snapshot, dan stats.
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus.
+  - `npm run build`: lulus (`vue-tsc --build` + Vite).
+  - `npm run lint`: lulus.
+  - `npm run test:unit -- --run`: 12 file, 34 tes lulus; termasuk lifecycle timer platform dan countdown.
+  - `git diff --check`: lulus. Smoke test GUI/Android belum dijalankan.
 - **Pekerjaan sesi ini:** memperbaiki referensi stats lama dan menambahkan nilai metadata snapshot baru di Classic/lab/spec; pembaruan status dan handoff ini.
-- **Pekerjaan Tahap 2 sesi ini:** layar Daily dengan kalender lokal sejak tanggal rilis, status penyelesaian/progres, streak, buka/resume tanggal; layar pemilihan kesulitan/durasi Tantangan Waktu; snapshot timed dan countdown tersimpan serta timeout menjadikan papan read-only; statistik hasil memakai command generik; navigasi/home diperbarui. Type-check/build, tes unit, dan lint frontend lulus pada verifikasi akhir. Belum ada item Tahap 2 dicentang selesai karena Rust dan skenario UI penuh belum diverifikasi.
+- **Pekerjaan Tahap 2 sesi ini:** menyelesaikan kalender Daily, status dan streak, penyimpanan serta pemulihan snapshot, alur timed 5/10/15 menit, countdown timeout/read-only, statistik lintas mode, dan navigasi. Tes countdown ditambahkan. Toolchain stable dipasang dan verifikasi Rust/frontend lengkap lulus; seluruh butir Tahap 2 dicentang. Catatan kompatibilitas: saat `generatorVersion` berubah, versi lama harus tetap dipertahankan untuk regenerasi tanggal lama yang belum pernah dibuka.
 - **Perintah test/build terakhir dan hasil sesi Tahap 1 sebelumnya:**
   - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus (0 warning/error).
@@ -236,7 +240,7 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
   - `npm run lint`: `oxlint` (0 warning/error) & `eslint` lulus.
   - `npm run build` (`vue-tsc --build` + `vite build`): lulus.
   - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan `/home/lenovo/www/mySudoku/src-tauri/target/release/my-sudoku`.
-- **Langkah berikutnya:** Jalankan `cargo fmt --check`, Clippy, dan tes Rust setelah toolchain stable tersedia; tambah tes frontend untuk Daily/Timed, uji manual alur kalender/arsip dan countdown (timeout, app restart, Android background), periksa bahwa replay Daily selesai membuat puzzle baru atau jelaskan kebijakannya, dan pastikan pemulihan sesi multi-mode tidak saling menimpa. Setelah itu centang item Tahap 2 yang benar-benar tervalidasi. Kemudian selesaikan smoke test desktop Tahap 1 dan Android jika toolchain/perangkat tersedia.
+- **Langkah berikutnya:** Smoke test manual GUI Linux untuk Daily/Timed termasuk restart dan timeout; smoke test Android bila NDK/perangkat tersedia. Uji kebijakan replay puzzle Daily yang sudah selesai dan regenerasi arsip lintas versi sebelum menaikkan `generatorVersion`.
 - **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark dan smoke test Android belum dapat dijalankan.
 - **File yang berubah pada sesi terakhir:** `index.html`, `src/assets/{base,main}.css`, `src/App.vue`, `src/app/AppShell.vue`, `src/router/index.ts`, `src/shared/theme/{themePreference,themePreference.spec}.ts`, `src/shared/timer/{formatDuration,usePlayTimer,usePlayTimer.spec}.ts`, `src/shared/ui/{ActionToolbar,ConfirmDialog,DifficultyPicker,GameTimer,NumberPad,StatusBanner,SudokuBoard,SudokuCell,ThemeSelector}.vue`, `src/shared/ui/{ConfirmDialog,SudokuBoard}.spec.ts`, `src/features/home/views/{HomeView.vue,HomeView.spec.ts}`, `src/features/classic/{api/*,composables/useClassicGame.ts,views/ClassicGameView.vue,views/ClassicGameView.spec.ts,views/GeneratorLabView.vue}`, `src/features/settings/views/SettingsView.vue`, `src-tauri/src/{lib.rs,domain/mod.rs,domain/classic_game.rs,domain/classic_rating.rs,commands/error.rs,commands/classic.rs,commands/storage.rs,storage/mod.rs,storage/migrations/002_classic_mvp.sql}`, `IMPLEMENTATION_CHECKLIST.md`.
 

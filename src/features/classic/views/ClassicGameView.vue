@@ -10,6 +10,7 @@ import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import { recordGameResult } from '../../timed/api/timedChallenge'
+import { tickCountdown } from '../../timed/api/countdown'
 import {
   CLASSIC_DIFFICULTY_OPTIONS,
   classicDifficultyLabel,
@@ -113,7 +114,7 @@ onMounted(async () => {
     countdownSeconds.value = game.activeSnapshot.value.remainingSeconds
     countdownHandle = setInterval(() => {
       if (game.isPausedByLifecycle.value || game.completed.value || countdownSeconds.value === null) return
-      countdownSeconds.value = Math.max(0, countdownSeconds.value - 1)
+      countdownSeconds.value = tickCountdown(countdownSeconds.value)
       const snapshot = game.activeSnapshot.value
       if (!snapshot) return
       snapshot.remainingSeconds = countdownSeconds.value
