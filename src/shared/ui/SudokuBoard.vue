@@ -54,25 +54,45 @@ const cageBorderPaths = computed(() => {
     if (col < 8 && cageMap.value[index + 1] !== cage && col + 1 !== 3 && col + 1 !== 6) add(vertical, col + 1, row)
   }
   const paths: string[] = []
+  const inset = 0.07
+  const joinsBoxLine = (coordinate: number) => coordinate === 3 || coordinate === 6
   for (const [line, segments] of horizontal) {
     const sorted = [...segments].sort((a, b) => a - b)
-    let start = sorted[0]
+    if (sorted.length === 0) continue
+    let start = sorted[0]!
     let end = start
-    for (const segment of sorted.slice(1)) {
-      if (segment === end + 1) end = segment
-      else { paths.push(`M ${start} ${line} H ${end + 1}`); start = segment; end = segment }
+    const pushRun = (runStart: number, runEnd: number) => {
+      const y = Number((line + inset).toFixed(2))
+      if (joinsBoxLine(runStart)) paths.push(`M ${runStart} ${line} V ${y}`)
+      else paths.push(`M ${runStart} ${y} v ${inset}`)
+      paths.push(`M ${runStart} ${y} H ${runEnd + 1}`)
+      if (joinsBoxLine(runEnd + 1)) paths.push(`M ${runEnd + 1} ${y} V ${line}`)
+      else paths.push(`M ${runEnd + 1} ${y} v ${inset}`)
     }
-    paths.push(`M ${start} ${line} H ${end + 1}`)
+    for (const segment of sorted.slice(1)) {
+      if (segment === end + 1 && !joinsBoxLine(segment)) end = segment
+      else { pushRun(start, end); start = segment; end = segment }
+    }
+    pushRun(start, end)
   }
   for (const [line, segments] of vertical) {
     const sorted = [...segments].sort((a, b) => a - b)
-    let start = sorted[0]
+    if (sorted.length === 0) continue
+    let start = sorted[0]!
     let end = start
-    for (const segment of sorted.slice(1)) {
-      if (segment === end + 1) end = segment
-      else { paths.push(`M ${line} ${start} V ${end + 1}`); start = segment; end = segment }
+    const pushRun = (runStart: number, runEnd: number) => {
+      const x = Number((line + inset).toFixed(2))
+      if (joinsBoxLine(runStart)) paths.push(`M ${line} ${runStart} H ${x}`)
+      else paths.push(`M ${x} ${runStart} h ${inset}`)
+      paths.push(`M ${x} ${runStart} V ${runEnd + 1}`)
+      if (joinsBoxLine(runEnd + 1)) paths.push(`M ${x} ${runEnd + 1} H ${line}`)
+      else paths.push(`M ${x} ${runEnd + 1} h ${inset}`)
     }
-    paths.push(`M ${line} ${start} V ${end + 1}`)
+    for (const segment of sorted.slice(1)) {
+      if (segment === end + 1 && !joinsBoxLine(segment)) end = segment
+      else { pushRun(start, end); start = segment; end = segment }
+    }
+    pushRun(start, end)
   }
   return paths
 })
@@ -187,7 +207,7 @@ function moveSelection(event: KeyboardEvent) {
 }
 
 .cage-overlay { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.cage-overlay path { fill: none; stroke: var(--color-ink-muted); stroke-width: .025; stroke-dasharray: .08 .06; vector-effect: non-scaling-stroke; }
+.cage-overlay path { fill: none; stroke: var(--color-ink-muted); stroke-width: 1.5px; stroke-dasharray: 5px 4px; stroke-linecap: butt; vector-effect: non-scaling-stroke; }
 
 .sudoku-board[aria-disabled='true'] {
   opacity: 0.72;

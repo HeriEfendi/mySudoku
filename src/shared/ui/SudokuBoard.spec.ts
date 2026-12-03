@@ -106,6 +106,7 @@ describe('SudokuBoard', () => {
       { targetSum: 10, cells: [0, 1] },
       { targetSum: 3, cells: [2] },
       { targetSum: 4, cells: [3] },
+      { targetSum: 1, cells: Array.from({ length: 77 }, (_, index) => index + 4) },
     ]
     const wrapper = mount(SudokuBoard, {
       props: {
@@ -119,7 +120,8 @@ describe('SudokuBoard', () => {
     expect(wrapper.get('[data-cell-index="0"] .cage-target').text()).toBe('10')
     expect(wrapper.get('[data-cell-index="2"]').classes()).toContain('box-right')
     const paths = wrapper.findAll('.cage-overlay path').map((path) => path.attributes('d'))
-    expect(paths).toContain('M 0 1 H 2')
-    expect(paths.some((path) => path?.includes('M 3 '))).toBe(false)
+    expect(paths).toContain('M 0 1.07 H 3')
+    expect(paths).toContain('M 3 1 V 1.07')
+    expect(paths).toContain('M 0 1.07 v 0.07')
   })
 })
