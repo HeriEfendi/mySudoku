@@ -182,6 +182,31 @@ pub enum KillerDifficulty {
     Expert,
 }
 
+impl std::str::FromStr for KillerDifficulty {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "easy" => Ok(Self::Easy),
+            "medium" => Ok(Self::Medium),
+            "hard" => Ok(Self::Hard),
+            "expert" => Ok(Self::Expert),
+            _ => Err(()),
+        }
+    }
+}
+
+impl KillerDifficulty {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Medium => "medium",
+            Self::Hard => "hard",
+            Self::Expert => "expert",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum KillerTechnique {
     Single,
@@ -548,85 +573,80 @@ fn cage_assignment_support(
     }
 
     empty_cells.sort_by_key(|&index| state.candidates[index].count_ones());
-    let mut support = [0_u16; CELL_COUNT];
-    let mut assignments = Vec::with_capacity(empty_cells.len());
-    if !enumerate_cage_assignments(
+    let mut search = CageAssignmentSearch {
         state,
-        &empty_cells,
-        0,
-        used,
-        remaining_sum,
-        &mut assignments,
-        &mut support,
+        cells: &empty_cells,
+        assignments: Vec::with_capacity(empty_cells.len()),
+        support: [0_u16; CELL_COUNT],
         cancellation,
-    ) {
+    };
+    if !search.run(0, used, remaining_sum) {
         return Err(KillerRatingError::Cancelled);
     }
-    if empty_cells.iter().any(|&index| support[index] == 0) {
+    if empty_cells.iter().any(|&index| search.support[index] == 0) {
         return Err(KillerRatingError::Contradiction);
     }
-    Ok(support)
+    Ok(search.support)
 }
 
-fn enumerate_cage_assignments(
-    state: &SolverState,
-    cells: &[usize],
-    offset: usize,
-    used: u16,
-    remaining_sum: u16,
-    assignments: &mut Vec<(usize, u8)>,
-    support: &mut [u16; CELL_COUNT],
-    cancellation: Option<&CancellationToken>,
-) -> bool {
-    if cancellation.is_some_and(CancellationToken::is_cancelled) {
-        return false;
-    }
-    if offset == cells.len() {
-        if remaining_sum == 0 {
-            for &(index, digit) in assignments.iter() {
-                support[index] |= 1 << digit;
-            }
-        }
-        return true;
-    }
+struct CageAssignmentSearch<'a> {
+    state: &'a SolverState,
+    cells: &'a [usize],
+    assignments: Vec<(usize, u8)>,
+    support: [u16; CELL_COUNT],
+    cancellation: Option<&'a CancellationToken>,
+}
 
-    let index = cells[offset];
-    for digit in 1_u8..=9 {
-        let bit = 1 << digit;
-        if state.candidates[index] & bit == 0 || used & bit != 0 {
-            continue;
-        }
-        if assignments.iter().any(|&(assigned_index, assigned_digit)| {
-            assigned_digit == digit && peers(index).any(|peer| peer == assigned_index)
-        }) {
-            continue;
-        }
-        let Some(next_sum) = remaining_sum.checked_sub(u16::from(digit)) else {
-            continue;
-        };
-        let next_used = used | bit;
-        let remaining_cells = cells.len() - offset - 1;
-        if !remaining_sum_is_possible(next_sum, next_used, remaining_cells) {
-            continue;
-        }
-
-        assignments.push((index, digit));
-        let completed = enumerate_cage_assignments(
-            state,
-            cells,
-            offset + 1,
-            next_used,
-            next_sum,
-            assignments,
-            support,
-            cancellation,
-        );
-        assignments.pop();
-        if !completed {
+impl CageAssignmentSearch<'_> {
+    fn run(&mut self, offset: usize, used: u16, remaining_sum: u16) -> bool {
+        if self
+            .cancellation
+            .is_some_and(CancellationToken::is_cancelled)
+        {
             return false;
         }
+        if offset == self.cells.len() {
+            if remaining_sum == 0 {
+                for &(index, digit) in &self.assignments {
+                    self.support[index] |= 1 << digit;
+                }
+            }
+            return true;
+        }
+
+        let index = self.cells[offset];
+        for digit in 1_u8..=9 {
+            let bit = 1 << digit;
+            if self.state.candidates[index] & bit == 0 || used & bit != 0 {
+                continue;
+            }
+            if self
+                .assignments
+                .iter()
+                .any(|&(assigned_index, assigned_digit)| {
+                    assigned_digit == digit && peers(index).any(|peer| peer == assigned_index)
+                })
+            {
+                continue;
+            }
+            let Some(next_sum) = remaining_sum.checked_sub(u16::from(digit)) else {
+                continue;
+            };
+            let next_used = used | bit;
+            let remaining_cells = self.cells.len() - offset - 1;
+            if !remaining_sum_is_possible(next_sum, next_used, remaining_cells) {
+                continue;
+            }
+
+            self.assignments.push((index, digit));
+            let completed = self.run(offset + 1, next_used, next_sum);
+            self.assignments.pop();
+            if !completed {
+                return false;
+            }
+        }
+        true
     }
-    true
 }
 
 pub fn generate_cages(solution: &Grid, seed: u64) -> Result<Vec<Cage>, KillerLayoutError> {
@@ -938,7 +958,6 @@ fn remaining_sum_is_possible(target: u16, used: u16, empty_count: usize) -> bool
 
     let available: Vec<u16> = (1u16..=9)
         .filter(|digit| used & (1 << digit) == 0)
-        .map(u16::from)
         .collect();
     if available.len() < empty_count {
         return false;

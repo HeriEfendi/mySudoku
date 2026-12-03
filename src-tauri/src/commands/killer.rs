@@ -2,10 +2,10 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::commands::GenerationRegistry;
+use crate::commands::error::IpcErrorDto;
 use crate::domain::cancellation::CancellationToken;
 use crate::domain::killer::{
-    KillerDifficulty, KillerRatingError, generate_killer_at_difficulty_cancellable,
-    generate_unique_killer,
+    KillerDifficulty, generate_killer_at_difficulty_cancellable, generate_unique_killer,
 };
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -72,18 +72,17 @@ pub struct RatedKillerPuzzleDto {
 #[tauri::command]
 pub async fn generate_killer_unique_puzzle(
     seed: String,
-) -> Result<GeneratedKillerPuzzleDto, String> {
+) -> Result<GeneratedKillerPuzzleDto, IpcErrorDto> {
     tauri::async_runtime::spawn_blocking(move || generate_killer_unique_dto(seed))
         .await
-        .map_err(|error| format!("Task generasi Killer gagal: {error}"))?
+        .map_err(|error| IpcErrorDto::internal("generate_killer_unique_puzzle", error))?
 }
 
-fn generate_killer_unique_dto(seed: String) -> Result<GeneratedKillerPuzzleDto, String> {
+fn generate_killer_unique_dto(seed: String) -> Result<GeneratedKillerPuzzleDto, IpcErrorDto> {
     let parsed_seed = seed
         .parse::<u64>()
-        .map_err(|_| "Seed harus berupa bilangan bulat 64-bit non-negatif.".to_owned())?;
-    let generated = generate_unique_killer(parsed_seed)
-        .map_err(|error| format!("Generator Killer gagal: {error:?}."))?;
+        .map_err(|_| IpcErrorDto::invalid_seed())?;
+    let generated = generate_unique_killer(parsed_seed).map_err(IpcErrorDto::from)?;
 
     Ok(GeneratedKillerPuzzleDto {
         puzzle: generated.puzzle.cells().to_vec(),
@@ -109,14 +108,14 @@ pub async fn generate_killer_rated_puzzle(
     max_attempts: u16,
     request_id: String,
     registry: State<'_, GenerationRegistry>,
-) -> Result<RatedKillerPuzzleDto, String> {
-    let cancellation = registry.begin(&request_id)?;
+) -> Result<RatedKillerPuzzleDto, IpcErrorDto> {
+    let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         generate_killer_rated_dto(seed, difficulty, max_attempts, &cancellation)
     })
     .await;
-    registry.finish(&request_id)?;
-    result.map_err(|error| format!("Task generasi Killer gagal: {error}"))?
+    registry.finish(&request_id).map_err(IpcErrorDto::from)?;
+    result.map_err(|error| IpcErrorDto::internal("generate_killer_rated_puzzle", error))?
 }
 
 fn generate_killer_rated_dto(
@@ -124,32 +123,20 @@ fn generate_killer_rated_dto(
     difficulty: String,
     max_attempts: u16,
     cancellation: &CancellationToken,
-) -> Result<RatedKillerPuzzleDto, String> {
+) -> Result<RatedKillerPuzzleDto, IpcErrorDto> {
     let parsed_seed = seed
         .parse::<u64>()
-        .map_err(|_| "Seed harus berupa bilangan bulat 64-bit non-negatif.".to_owned())?;
-    let difficulty = match difficulty.as_str() {
-        "easy" => KillerDifficulty::Easy,
-        "medium" => KillerDifficulty::Medium,
-        "hard" => KillerDifficulty::Hard,
-        "expert" => KillerDifficulty::Expert,
-        _ => return Err("Tingkat Killer tidak dikenal.".to_owned()),
-    };
-    let generated =
-        generate_killer_at_difficulty_cancellable(parsed_seed, difficulty, max_attempts, cancellation)
-            .map_err(|error| match error {
-            KillerRatingError::InvalidAttemptLimit => {
-                "Batas percobaan harus lebih besar dari nol.".to_owned()
-            }
-            KillerRatingError::Cancelled => "Generasi puzzle dibatalkan.".to_owned(),
-            KillerRatingError::AttemptsExhausted {
-                difficulty,
-                attempts,
-            } => format!(
-                "Tingkat Killer {difficulty:?} belum tercapai setelah {attempts} percobaan. Coba lagi dengan seed atau batas percobaan berbeda."
-            ),
-            other => format!("Generator Killer gagal: {other:?}."),
-        })?;
+        .map_err(|_| IpcErrorDto::invalid_seed())?;
+    let difficulty = difficulty
+        .parse::<KillerDifficulty>()
+        .map_err(|()| IpcErrorDto::invalid_difficulty("Killer"))?;
+    let generated = generate_killer_at_difficulty_cancellable(
+        parsed_seed,
+        difficulty,
+        max_attempts,
+        cancellation,
+    )
+    .map_err(IpcErrorDto::from)?;
 
     Ok(RatedKillerPuzzleDto {
         puzzle: generated.puzzle.puzzle.cells().to_vec(),
@@ -166,7 +153,7 @@ fn generate_killer_rated_dto(
         seed: generated.puzzle.seed.to_string(),
         generator_version: generated.puzzle.generator_version,
         fingerprint: generated.puzzle.fingerprint.to_string(),
-        difficulty: format!("{:?}", generated.rating.difficulty).to_lowercase(),
+        difficulty: generated.rating.difficulty.as_str().to_owned(),
         difficulty_rating: generated.rating.score,
         highest_technique: generated.rating.highest_technique.as_str().to_owned(),
         rating_steps: generated.rating.steps,
@@ -227,7 +214,7 @@ mod tests {
 
         assert_eq!(generated.difficulty, "hard");
         assert_eq!(generated.highest_technique, "triple");
-        assert_eq!(generated.fingerprint.parse::<u64>().is_ok(), true);
+        assert!(generated.fingerprint.parse::<u64>().is_ok());
     }
 
     #[test]

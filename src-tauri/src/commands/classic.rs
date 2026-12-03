@@ -2,11 +2,12 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::commands::GenerationRegistry;
+use crate::commands::error::IpcErrorDto;
 use crate::domain::cancellation::CancellationToken;
 use crate::domain::classic_rating::{
-    ClassicDifficulty, RatedGenerationError, generate_classic_at_difficulty_cancellable,
+    ClassicDifficulty, generate_classic_at_difficulty_cancellable,
 };
-use crate::domain::sudoku::{GenerationError, generate_unique};
+use crate::domain::sudoku::generate_unique;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -55,29 +56,20 @@ pub struct RatedClassicPuzzleDto {
 pub async fn generate_classic_unique_puzzle(
     seed: String,
     target_clues: usize,
-) -> Result<GeneratedPuzzleDto, String> {
+) -> Result<GeneratedPuzzleDto, IpcErrorDto> {
     tauri::async_runtime::spawn_blocking(move || generate_classic_unique_dto(seed, target_clues))
         .await
-        .map_err(|error| format!("Task generasi Classic gagal: {error}"))?
+        .map_err(|error| IpcErrorDto::internal("generate_classic_unique_puzzle", error))?
 }
 
 fn generate_classic_unique_dto(
     seed: String,
     target_clues: usize,
-) -> Result<GeneratedPuzzleDto, String> {
+) -> Result<GeneratedPuzzleDto, IpcErrorDto> {
     let parsed_seed = seed
         .parse::<u64>()
-        .map_err(|_| "Seed harus berupa bilangan bulat 64-bit non-negatif.".to_owned())?;
-    let generated = generate_unique(parsed_seed, target_clues).map_err(|error| match error {
-        GenerationError::InvalidClueTarget { target } => {
-            format!("Jumlah petunjuk {target} berada di luar rentang 17–81.")
-        }
-        GenerationError::TargetNotReached { target, actual } => {
-            format!("Target {target} petunjuk tidak tercapai; hasil memiliki {actual}.")
-        }
-        GenerationError::NoSolutionFound => "Generator tidak menemukan solusi valid.".to_owned(),
-        GenerationError::Cancelled => "Generasi puzzle dibatalkan.".to_owned(),
-    })?;
+        .map_err(|_| IpcErrorDto::invalid_seed())?;
+    let generated = generate_unique(parsed_seed, target_clues).map_err(IpcErrorDto::from)?;
 
     Ok(GeneratedPuzzleDto {
         puzzle: generated.puzzle.cells().to_vec(),
@@ -95,14 +87,14 @@ pub async fn generate_classic_rated_puzzle(
     max_attempts: u16,
     request_id: String,
     registry: State<'_, GenerationRegistry>,
-) -> Result<RatedClassicPuzzleDto, String> {
-    let cancellation = registry.begin(&request_id)?;
+) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
+    let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         generate_rated_classic_dto(seed, difficulty, max_attempts, &cancellation)
     })
     .await;
-    registry.finish(&request_id)?;
-    result.map_err(|error| format!("Task generasi Classic gagal: {error}"))?
+    registry.finish(&request_id).map_err(IpcErrorDto::from)?;
+    result.map_err(|error| IpcErrorDto::internal("generate_classic_rated_puzzle", error))?
 }
 
 #[tauri::command]
@@ -117,40 +109,20 @@ fn generate_rated_classic_dto(
     difficulty: String,
     max_attempts: u16,
     cancellation: &CancellationToken,
-) -> Result<RatedClassicPuzzleDto, String> {
+) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
     let parsed_seed = seed
         .parse::<u64>()
-        .map_err(|_| "Seed harus berupa bilangan bulat 64-bit non-negatif.".to_owned())?;
-    let difficulty = ClassicDifficulty::from_str(&difficulty)
-        .ok_or_else(|| "Tingkat Classic tidak dikenal.".to_owned())?;
+        .map_err(|_| IpcErrorDto::invalid_seed())?;
+    let difficulty = difficulty
+        .parse::<ClassicDifficulty>()
+        .map_err(|()| IpcErrorDto::invalid_difficulty("Classic"))?;
     let generated = generate_classic_at_difficulty_cancellable(
         parsed_seed,
         difficulty,
         max_attempts,
         cancellation,
     )
-    .map_err(|error| match error {
-        RatedGenerationError::InvalidAttemptLimit => {
-            "Batas percobaan harus lebih besar dari nol.".to_owned()
-        }
-        RatedGenerationError::Generation(GenerationError::Cancelled)
-        | RatedGenerationError::Rating(crate::domain::classic_rating::RatingError::Cancelled) => {
-            "Generasi puzzle dibatalkan.".to_owned()
-        }
-        RatedGenerationError::Generation(error) => {
-            format!("Pembuatan kandidat Classic gagal: {error:?}.")
-        }
-        RatedGenerationError::AttemptsExhausted {
-            difficulty,
-            attempts,
-        } => format!(
-            "Tingkat {} belum tercapai setelah {attempts} percobaan. Coba lagi dengan seed atau batas percobaan berbeda.",
-            difficulty.as_str()
-        ),
-        RatedGenerationError::Rating(error) => {
-            format!("Puzzle tidak dapat dinilai dengan aman: {error:?}.")
-        }
-    })?;
+    .map_err(IpcErrorDto::from)?;
 
     Ok(RatedClassicPuzzleDto {
         puzzle: generated.puzzle.puzzle.cells().to_vec(),

@@ -32,11 +32,11 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 - [x] Periksa repository dan toolchain yang tersedia; dokumentasikan prasyarat OS/build yang sudah diketahui.
 - [x] Siapkan workspace Tauri v2 dengan Vue 3, TypeScript, Vite, dan Composition API; pastikan SPA berjalan tanpa SSR/Nuxt.
-- [ ] Tetapkan struktur frontend berdasarkan `app shell`, `shared UI`, dan fitur: Classic, Killer, Daily, Timed, Collections, Tournament, Stats, Settings.
+- [x] Tetapkan struktur frontend berdasarkan `app shell`, `shared UI`, dan fitur: Classic, Killer, Daily, Timed, Collections, Tournament, Stats, Settings.
 - [x] Tetapkan struktur Rust untuk domain core yang tidak bergantung pada Vue, IPC Tauri, atau SQLite.
 - [x] Pisahkan Tauri commands sebagai adapter/use case boundary, dan akses SQLite sebagai repository/storage dengan migrasi.
 - [x] Tetapkan satu sumber kontrak IPC/DTO TypeScript–Rust atau mekanisme generate binding.
-- [ ] Tetapkan pola error bertipe yang konsisten untuk domain, IPC, dan storage; UI harus menampilkan kegagalan secara jelas.
+- [x] Tetapkan pola error bertipe yang konsisten untuk domain, IPC, dan storage; UI harus menampilkan kegagalan secara jelas.
 - [x] Siapkan unit/property tests untuk core Rust, integration tests untuk adapter/storage, dan component tests untuk Vue.
 - [x] Pastikan operasi generasi/solver berat berjalan di worker tanpa membekukan UI dan generasi berating dapat dibatalkan.
 
@@ -217,11 +217,21 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkasan singkat dan rujuk ke item checklist yang relevan.
 
 - **Tahap aktif:** Tahap 0 — Fondasi dan pembuktian risiko
-- **Fokus saat ini:** Klasifikasi tingkat Classic/Killer dengan solver logika, puzzle contoh per tingkat, pembatalan/batas generasi, benchmark perangkat, serta kontrol dan pemulihan jendela.
-- **Terakhir selesai dan bukti verifikasi:** Generator berating Classic v4 dan Killer v3 menargetkan tingkat tanpa downgrade; puzzle tetap unik, seed kandidat akhir mereproduksi fingerprint/rating, dan Daily seed deterministik diuji. Kedua command generasi berjalan pada `spawn_blocking`; request generasi rating dapat dibatalkan. Laboratorium memiliki pilihan level, seed acak perangkat, tombol pembatalan, serta kontrol maximize/fullscreen/Selalu di atas dan simpan/pulihkan posisi. Penolakan pin dicerminkan dari status native. Benchmark 20 seed per tingkat desktop tercatat pada Catatan keputusan.
-- **Perintah test/build terakhir dan hasil:** Pada sesi ini benchmark release 20 seed Classic dan 20 seed Killer lulus dijalankan; `npm run test:unit -- --run` (16 lulus), `npm run build`, dan `npm run lint` lulus. `cargo test --manifest-path src-tauri/Cargo.toml` terakhir lulus sebelum fixture rating lintas-level diperbarui; verifikasi penuh Rust, Clippy, build Tauri, dan smoke test window masih harus dijalankan setelah perubahan terakhir.
-- **Langkah berikutnya:** Jalankan seluruh verifikasi akhir Rust/frontend, build dan smoke test Tauri Linux termasuk toggle jendela, perbarui angka benchmark bila kode terakhir mengubah hasil, lalu periksa diff. Siapkan Android NDK dan perangkat untuk menutup benchmark lintas platform.
-- **Hambatan/keputusan yang menunggu:** Android NDK dan target Rust Android belum terpasang, serta `adb devices` kosong; benchmark Android tidak dapat dilakukan. Killer Hard hanya mencapai 12/20 seed dan Expert 18/20 dalam 200 percobaan pada sampel desktop; kegagalan dilaporkan eksplisit dan pengguna dapat menaikkan batas atau mengganti seed. Baseline belum mewakili performa perangkat Android/desktop lain.
-- **File yang berubah pada sesi terakhir:** generator/rating dan command Classic/Killer di `src-tauri/src/`; benchmark `src-tauri/examples/generator_benchmark.rs`; capability Tauri; API dan lab generator Classic/Killer; komponen `src/shared/window/`; `README.md`, `CLASSIC_RATING.md`, `KILLER_RATING.md`, dan checklist ini.
+- **Fokus saat ini:** Penuntasan arsitektur Tahap 0 (struktur frontend `app shell`/`shared UI`/`features`, pola error bertipe domain–IPC–storage–UI, lint Clippy Rust, dan verifikasi build Tauri Linux).
+- **Terakhir selesai dan bukti verifikasi:**
+  - Clippy Rust (`--all-targets -- -D warnings`) bersih: `FromStr` diterapkan pada `ClassicDifficulty` dan `KillerDifficulty`, `CageAssignmentSearch` memadatkan parameter enumerasi Killer, dan warning tes/konversi dihapus.
+  - Pola error bertipe `IpcErrorDto` + `IpcErrorCode` (`src-tauri/src/commands/error.rs`) diekspor via `ts-rs` ke `src/shared/api/`; seluruh command Classic, Killer, pembatalan, dan SQLite storage mengembalikan `Result<T, IpcErrorDto>` dengan pesan bahasa Indonesia yang konsisten serta ditangani melalui `AppIpcError`/`invokeCommand` (`src/shared/api/ipcError.ts`), termasuk pemulihan data rusak/skema tidak didukung di `GeneratorLabView.vue`.
+  - Struktur frontend dirapikan: `src/app/AppShell.vue` untuk app shell, `src/shared/ui/` untuk `SudokuBoard`/`SudokuCell`/`NumberPad`, `src/shared/api/` untuk kontrak/error IPC, `src/shared/window/` untuk kontrol jendela, serta `src/stores/counter.ts` dihapus.
+- **Perintah test/build terakhir dan hasil:**
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus (0 error/warning).
+  - `cargo test --manifest-path src-tauri/Cargo.toml`: 44 lulus, 0 gagal.
+  - `npm run test:unit -- --run`: 6 file tes, 20 tes lulus.
+  - `npm run lint`: `oxlint` (0 error/warning) & `eslint` lulus.
+  - `npm run build` (`vue-tsc --build` + `vite build`): lulus.
+  - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan binary rilis Linux di `src-tauri/target/release/my-sudoku`.
+- **Langkah berikutnya:** Jalankan smoke test window interaktif di Linux jika ingin verifikasi visual manual; siapkan Android NDK, target Rust Android, dan perangkat/emulator untuk menjalankan benchmark Android dan menutup gerbang Tahap 0 sebelum masuk ke Tahap 1 — MVP Classic.
+- **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark Android dan target p50/p95 lintas perangkat pada Gerbang Tahap 0 masih terblokir.
+- **File yang berubah pada sesi terakhir:** `src-tauri/src/commands/error.rs`, `src-tauri/src/commands/{mod,classic,killer,storage}.rs`, `src-tauri/src/domain/{classic_rating,killer}.rs`, `src/app/AppShell.vue`, `src/App.vue`, `src/shared/api/{IpcErrorCode,IpcErrorDto,ipcError,ipcError.spec}.ts`, `src/shared/ui/{SudokuBoard,SudokuCell,NumberPad}.vue`, `src/shared/ui/SudokuBoard.spec.ts`, `src/shared/window/DesktopWindowControls.vue`, `src/features/classic/api/{classicGenerator,gameStorage}.ts`, `src/features/killer/api/killerGenerator.ts`, `src/features/classic/views/{GeneratorLabView.vue,GeneratorLabView.spec.ts}`, `README.md`, `IMPLEMENTATION_CHECKLIST.md` (plus penghapusan `src/stores/counter.ts`).
 
 **Instruksi untuk AI berikutnya:** Baca [PRD.md](./PRD.md) dan checklist ini, periksa repository serta perubahan yang sudah ada, lanjutkan dari item belum selesai yang paling awal pada tahap aktif, jalankan verifikasi yang sesuai, lalu perbarui checklist dan serah-terima konteks. Jangan mengubah persyaratan PRD secara diam-diam.

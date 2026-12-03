@@ -4,8 +4,18 @@ use std::sync::Mutex;
 use crate::domain::cancellation::CancellationToken;
 
 pub mod classic;
+pub mod error;
 pub mod killer;
 pub mod storage;
+
+use error::IpcErrorDto;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegistryError {
+    InvalidRequestId,
+    DuplicateRequestId,
+    LockUnavailable,
+}
 
 #[derive(Default)]
 pub struct GenerationRegistry {
@@ -13,35 +23,35 @@ pub struct GenerationRegistry {
 }
 
 impl GenerationRegistry {
-    pub fn begin(&self, request_id: &str) -> Result<CancellationToken, String> {
+    pub fn begin(&self, request_id: &str) -> Result<CancellationToken, RegistryError> {
         if request_id.is_empty() || request_id.len() > 128 {
-            return Err("ID generasi tidak valid.".to_owned());
+            return Err(RegistryError::InvalidRequestId);
         }
         let mut active = self
             .active
             .lock()
-            .map_err(|_| "Status generasi tidak tersedia.".to_owned())?;
+            .map_err(|_| RegistryError::LockUnavailable)?;
         if active.contains_key(request_id) {
-            return Err("ID generasi sedang digunakan.".to_owned());
+            return Err(RegistryError::DuplicateRequestId);
         }
         let token = CancellationToken::default();
         active.insert(request_id.to_owned(), token.clone());
         Ok(token)
     }
 
-    pub fn finish(&self, request_id: &str) -> Result<(), String> {
+    pub fn finish(&self, request_id: &str) -> Result<(), RegistryError> {
         self.active
             .lock()
-            .map_err(|_| "Status generasi tidak tersedia.".to_owned())?
+            .map_err(|_| RegistryError::LockUnavailable)?
             .remove(request_id);
         Ok(())
     }
 
-    pub fn cancel(&self, request_id: &str) -> Result<bool, String> {
+    pub fn cancel(&self, request_id: &str) -> Result<bool, RegistryError> {
         let active = self
             .active
             .lock()
-            .map_err(|_| "Status generasi tidak tersedia.".to_owned())?;
+            .map_err(|_| RegistryError::LockUnavailable)?;
         let Some(token) = active.get(request_id) else {
             return Ok(false);
         };
@@ -54,8 +64,8 @@ impl GenerationRegistry {
 pub fn cancel_generation(
     request_id: String,
     registry: tauri::State<'_, GenerationRegistry>,
-) -> Result<bool, String> {
-    registry.cancel(&request_id)
+) -> Result<bool, IpcErrorDto> {
+    registry.cancel(&request_id).map_err(IpcErrorDto::from)
 }
 
 #[cfg(test)]

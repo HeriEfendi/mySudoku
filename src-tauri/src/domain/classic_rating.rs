@@ -37,19 +37,23 @@ pub enum Technique {
     BoundedSearch,
 }
 
-impl ClassicDifficulty {
-    pub fn from_str(value: &str) -> Option<Self> {
+impl std::str::FromStr for ClassicDifficulty {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
-            "easy" => Some(Self::Easy),
-            "medium" => Some(Self::Medium),
-            "hard" => Some(Self::Hard),
-            "expert" => Some(Self::Expert),
-            "master" => Some(Self::Master),
-            "extreme" => Some(Self::Extreme),
-            _ => None,
+            "easy" => Ok(Self::Easy),
+            "medium" => Ok(Self::Medium),
+            "hard" => Ok(Self::Hard),
+            "expert" => Ok(Self::Expert),
+            "master" => Ok(Self::Master),
+            "extreme" => Ok(Self::Extreme),
+            _ => Err(()),
         }
     }
+}
 
+impl ClassicDifficulty {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Easy => "easy",

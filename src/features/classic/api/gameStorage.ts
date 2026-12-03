@@ -1,14 +1,26 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invokeCommand } from '../../../shared/api/ipcError'
 import type { ActiveGameSnapshot } from './ActiveGameSnapshot'
 
 export async function saveActiveGame(snapshot: ActiveGameSnapshot): Promise<void> {
-  await invoke('save_active_game', { snapshot })
+  await invokeCommand<void>(
+    'save_active_game',
+    { snapshot },
+    'Progres gagal disimpan di perangkat ini.',
+  )
 }
 
 export async function loadActiveGame(mode: string): Promise<ActiveGameSnapshot | null> {
-  return invoke<ActiveGameSnapshot | null>('load_active_game', { mode })
+  return invokeCommand<ActiveGameSnapshot | null>(
+    'load_active_game',
+    { mode },
+    'Progres lokal gagal dipulihkan.',
+  )
 }
 
 export async function deleteActiveGame(mode: string): Promise<void> {
-  await invoke('delete_active_game', { mode })
+  await invokeCommand<void>(
+    'delete_active_game',
+    { mode },
+    'Data permainan lokal gagal dihapus.',
+  )
 }

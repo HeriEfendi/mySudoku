@@ -67,4 +67,15 @@ const emit = defineEmits<{
   cursor: not-allowed;
   opacity: 0.5;
 }
+
+@media (max-width: 400px) {
+  .number-pad {
+    gap: 0.16rem;
+  }
+
+  .number-key {
+    min-height: 2.65rem;
+    border-radius: 0.4rem;
+  }
+}
 </style>

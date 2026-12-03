@@ -8,6 +8,7 @@ import {
   type Monitor,
 } from '@tauri-apps/api/window'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { toAppIpcError } from '../api/ipcError'
 import {
   keepWindowVisible,
   parseSavedWindowGeometry,
@@ -27,7 +28,7 @@ let unlistenResized: UnlistenFn | undefined
 let persistenceQueue = Promise.resolve()
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Pengaturan jendela gagal diterapkan.'
+  return toAppIpcError(error, 'Pengaturan jendela gagal diterapkan.').message
 }
 
 function nativeWindow() {

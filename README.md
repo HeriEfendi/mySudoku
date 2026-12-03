@@ -6,7 +6,14 @@ Metode rating: [Classic](./src-tauri/CLASSIC_RATING.md) dan [Killer](./src-tauri
 
 ## Status
 
-Implementasi sedang berjalan pada Tahap 0. Kode aplikasi berada langsung di root (`src/` dan `src-tauri/`), tanpa folder `frontend/`. Generator Classic dan Killer seeded memiliki rating yang menargetkan tingkat dan pemeriksaan solusi unik; seed kandidat dapat dipakai untuk reproduksi. Laboratorium internal menyediakan pilihan tingkat, seed acak perangkat, pembatalan generasi, dan kontrol jendela desktop. Penyimpanan progres SQLite saat ini hanya mendukung Classic; layar laboratorium bukan UI produk final.
+Implementasi sedang berjalan pada Tahap 0. Kode aplikasi berada langsung di root (`src/` dan `src-tauri/`), tanpa folder `frontend/`.
+
+Struktur frontend ditetapkan ke tiga lapisan:
+- `src/app/`: app shell (`AppShell.vue`) dan komposisi root (`App.vue`, `router/`).
+- `src/shared/`: komponen dan utilitas bersama lintas fitur (`api/` untuk kontrak `IpcErrorDto` & wrapper error IPC, `ui/` untuk `SudokuBoard`, `SudokuCell`, `NumberPad`, dan `window/` untuk kontrol/geometri jendela desktop).
+- `src/features/`: modul fitur (`classic/` dan `killer/` aktif pada Tahap 0; fitur `daily/`, `timed/`, `collections/`, `tournament/`, `stats/`, dan `settings/` ditambahkan saat tahap masing-masing dikerjakan).
+
+Generator Classic dan Killer seeded memiliki rating yang menargetkan tingkat dan pemeriksaan solusi unik; seed kandidat dapat dipakai untuk reproduksi. Laboratorium internal menyediakan pilihan tingkat, seed acak perangkat, pembatalan generasi, dan kontrol jendela desktop. Penyimpanan progres SQLite saat ini hanya mendukung Classic; layar laboratorium bukan UI produk final.
 
 ## Prasyarat
 

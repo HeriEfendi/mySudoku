@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { isTauri } from '@tauri-apps/api/core'
-import DesktopWindowControls from '../../../shared/window/DesktopWindowControls.vue'
-import NumberPad from '../components/NumberPad.vue'
-import SudokuBoard from '../components/SudokuBoard.vue'
+import NumberPad from '../../../shared/ui/NumberPad.vue'
+import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
+import { toAppIpcError } from '../../../shared/api/ipcError'
 import {
   cancelGeneration,
   createRandomSeed,
@@ -14,7 +14,7 @@ import {
   generateKillerRatedPuzzle,
   type KillerDifficulty,
 } from '../../killer/api/killerGenerator'
-import { loadActiveGame, saveActiveGame } from '../api/gameStorage'
+import { deleteActiveGame, loadActiveGame, saveActiveGame } from '../api/gameStorage'
 import type { ActiveGameSnapshot } from '../api/ActiveGameSnapshot'
 import type { GeneratedPuzzleDto } from '../api/GeneratedPuzzleDto'
 import type { RatedClassicPuzzleDto } from '../api/RatedClassicPuzzleDto'
@@ -55,6 +55,7 @@ const isGenerating = ref(false)
 const isCancelling = ref(false)
 const errorMessage = ref('')
 const statusMessage = ref('')
+const needsStorageReset = ref(false)
 let generationRequestId: string | null = null
 let saveQueue = Promise.resolve()
 
@@ -119,12 +120,25 @@ function persistCurrentGame() {
     () => {
       statusMessage.value = 'Progres tersimpan di perangkat ini.'
       errorMessage.value = ''
+      needsStorageReset.value = false
     },
     (error: unknown) => {
-      errorMessage.value =
-        error instanceof Error ? error.message : 'Progres gagal disimpan di perangkat ini.'
+      const appError = toAppIpcError(error, 'Progres gagal disimpan di perangkat ini.')
+      errorMessage.value = appError.message
     },
   )
+}
+
+async function resetCorruptStorage() {
+  errorMessage.value = ''
+  try {
+    await deleteActiveGame('classic')
+    needsStorageReset.value = false
+    statusMessage.value = 'Data permainan Classic lokal yang bermasalah sudah dihapus.'
+  } catch (error) {
+    const appError = toAppIpcError(error, 'Data permainan lokal gagal dihapus.')
+    errorMessage.value = appError.message
+  }
 }
 
 async function useRandomSeed() {
@@ -133,8 +147,7 @@ async function useRandomSeed() {
     seed.value = await createRandomSeed()
     statusMessage.value = 'Seed acak aman dibuat dari sumber perangkat.'
   } catch (error) {
-    errorMessage.value =
-      error instanceof Error ? error.message : 'Seed acak perangkat gagal dibuat.'
+    errorMessage.value = toAppIpcError(error, 'Seed acak perangkat gagal dibuat.').message
   }
 }
 
@@ -183,11 +196,14 @@ async function createPuzzle() {
     selectedIndex.value = null
     activeDigit.value = null
   } catch (error) {
-    const message = error instanceof Error ? error.message : ''
-    if (message.includes('dibatalkan')) {
+    const appError = toAppIpcError(
+      error,
+      'Generator gagal membuat puzzle. Silakan coba lagi.',
+    )
+    if (appError.code === 'CANCELLED') {
       statusMessage.value = 'Pembuatan puzzle dibatalkan.'
     } else {
-      errorMessage.value = message || 'Generator gagal membuat puzzle. Silakan coba lagi.'
+      errorMessage.value = appError.message
     }
   } finally {
     isGenerating.value = false
@@ -212,8 +228,7 @@ async function cancelCurrentGeneration() {
     }
   } catch (error) {
     isCancelling.value = false
-    errorMessage.value =
-      error instanceof Error ? error.message : 'Permintaan pembatalan gagal dikirim.'
+    errorMessage.value = toAppIpcError(error, 'Permintaan pembatalan gagal dikirim.').message
   }
 }
 
@@ -256,31 +271,20 @@ onMounted(async () => {
     classicEntries.value = [...snapshot.entries]
     statusMessage.value = 'Progres tersimpan dipulihkan dari perangkat ini.'
   } catch (error) {
-    errorMessage.value =
-      error instanceof Error ? error.message : 'Progres lokal gagal dipulihkan.'
+    const appError = toAppIpcError(error, 'Progres lokal gagal dipulihkan.')
+    errorMessage.value = appError.message
+    needsStorageReset.value =
+      appError.code === 'STORAGE_CORRUPT_DATA' ||
+      appError.code === 'STORAGE_UNSUPPORTED_SCHEMA'
   }
 })
 </script>
 
 <template>
-  <main class="lab-page">
-    <header class="app-header">
-      <div class="header-title">
-        <div class="brand-mark" aria-hidden="true">9</div>
-        <div>
-          <p class="eyebrow">MY SUDOKU</p>
-          <h1>Ruang uji {{ mode === 'classic' ? 'Classic' : 'Killer' }}</h1>
-        </div>
-      </div>
-      <div class="header-actions">
-        <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
-        <DesktopWindowControls />
-      </div>
-    </header>
-
+  <div class="lab-page">
     <section class="intro">
       <p class="eyebrow">TAHAP 0 · PEMBUKTIAN GENERATOR</p>
-      <h2>Fondasi Sudoku yang bisa diuji.</h2>
+      <h2>Ruang uji {{ mode === 'classic' ? 'Classic' : 'Killer' }}.</h2>
       <p>
         Laboratorium internal untuk menguji rating teknik, solusi unik, seed reproduksi, dan input
         papan.
@@ -390,6 +394,14 @@ onMounted(async () => {
         </button>
 
         <p v-if="errorMessage" class="notice notice-error" role="alert">{{ errorMessage }}</p>
+        <button
+          v-if="needsStorageReset"
+          class="cancel-button"
+          type="button"
+          @click="resetCorruptStorage"
+        >
+          Hapus data rusak &amp; mulai ulang
+        </button>
         <p v-else-if="statusMessage" class="notice notice-success" role="status">
           {{ statusMessage }}
         </p>
@@ -483,70 +495,27 @@ onMounted(async () => {
         </p>
       </div>
     </section>
-
-    <footer class="lab-footer">
-      <span>Prototipe internal · aturan kesulitan belum aktif</span>
-      <span>Semua generasi berjalan lokal</span>
-    </footer>
-  </main>
+  </div>
 </template>
 
 <style scoped>
 .lab-page {
-  width: min(100%, 76rem);
-  margin: 0 auto;
-  padding: clamp(1.1rem, 4vw, 2.5rem);
+  width: 100%;
 }
 
-.app-header,
 .section-heading,
 .board-heading,
-.lab-footer,
 .metadata > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.app-header {
-  gap: 0.9rem;
-  margin-bottom: clamp(2.4rem, 7vw, 4rem);
-}
-
-.header-title,
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-}
-
-.header-actions {
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
-
-.brand-mark {
-  display: grid;
-  width: 2.8rem;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 0.85rem;
-  background: var(--color-accent);
-  color: #ffffff;
-  font-size: 1.55rem;
-  font-weight: 800;
-}
-
-.app-header h1,
 .intro h2,
 .section-heading h3,
 .board-heading h3 {
   margin: 0;
   color: var(--color-ink);
-}
-
-.app-header h1 {
-  font-size: 1.1rem;
 }
 
 .eyebrow {
@@ -557,7 +526,6 @@ onMounted(async () => {
   letter-spacing: 0.12em;
 }
 
-.offline-badge,
 .version-tag {
   display: inline-flex;
   align-items: center;
@@ -567,13 +535,6 @@ onMounted(async () => {
   border-radius: 99px;
   color: var(--color-ink-muted);
   font-size: 0.78rem;
-}
-
-.offline-badge span {
-  width: 0.45rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-accent);
 }
 
 .intro {
@@ -837,24 +798,7 @@ onMounted(async () => {
   margin-top: 0.85rem;
 }
 
-.lab-footer {
-  flex-wrap: wrap;
-  gap: 0.6rem 1rem;
-  margin-top: 1.35rem;
-  color: var(--color-ink-muted);
-  font-size: 0.72rem;
-}
-
 @media (max-width: 760px) {
-  .app-header {
-    align-items: flex-start;
-  }
-
-  .header-actions {
-    align-items: flex-end;
-    flex-direction: column;
-  }
-
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -865,23 +809,10 @@ onMounted(async () => {
 }
 
 @media (max-width: 400px) {
-  .lab-page {
-    padding: 0.85rem;
-  }
-
   .controls-panel,
   .board-panel {
     padding: 0.75rem;
     border-radius: 0.85rem;
-  }
-
-  .number-pad {
-    gap: 0.16rem;
-  }
-
-  .number-key {
-    min-height: 2.65rem;
-    border-radius: 0.4rem;
   }
 }
 </style>

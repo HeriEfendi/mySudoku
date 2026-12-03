@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { AppIpcError, invokeCommand } from '../../../shared/api/ipcError'
 import type { GeneratedKillerPuzzleDto } from './GeneratedKillerPuzzleDto'
 import type { RatedKillerPuzzleDto } from './RatedKillerPuzzleDto'
 
@@ -52,16 +52,20 @@ function validateKillerPuzzle<T extends GeneratedKillerPuzzleDto>(generated: T):
     !/^\d+$/.test(generated.seed) ||
     !/^\d+$/.test(generated.fingerprint)
   ) {
-    throw new Error('Generator Killer mengembalikan data puzzle yang tidak valid.')
+    throw new AppIpcError('INTERNAL', 'Generator Killer mengembalikan data puzzle yang tidak valid.')
   }
 
   return generated
 }
 
 export async function generateKillerUniquePuzzle(seed: string): Promise<GeneratedKillerPuzzleDto> {
-  const generated = await invoke<GeneratedKillerPuzzleDto>('generate_killer_unique_puzzle', {
-    seed,
-  })
+  const generated = await invokeCommand<GeneratedKillerPuzzleDto>(
+    'generate_killer_unique_puzzle',
+    {
+      seed,
+    },
+    'Generator gagal membuat puzzle Killer.',
+  )
 
   return validateKillerPuzzle(generated)
 }
@@ -72,12 +76,16 @@ export async function generateKillerRatedPuzzle(
   maxAttempts: number,
   requestId: string,
 ): Promise<RatedKillerPuzzleDto> {
-  const generated = await invoke<RatedKillerPuzzleDto>('generate_killer_rated_puzzle', {
-    seed,
-    difficulty,
-    maxAttempts,
-    requestId,
-  })
+  const generated = await invokeCommand<RatedKillerPuzzleDto>(
+    'generate_killer_rated_puzzle',
+    {
+      seed,
+      difficulty,
+      maxAttempts,
+      requestId,
+    },
+    'Generator gagal membuat puzzle Killer.',
+  )
 
   if (
     generated.difficulty !== difficulty ||
@@ -86,7 +94,7 @@ export async function generateKillerRatedPuzzle(
     !Number.isInteger(generated.attempts) ||
     typeof generated.highestTechnique !== 'string'
   ) {
-    throw new Error('Generator Killer mengembalikan rating yang tidak valid.')
+    throw new AppIpcError('INTERNAL', 'Generator Killer mengembalikan rating yang tidak valid.')
   }
 
   return validateKillerPuzzle(generated)
