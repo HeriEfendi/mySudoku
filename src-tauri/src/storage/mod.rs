@@ -9,6 +9,7 @@ use crate::domain::classic_rating::ClassicDifficulty;
 use crate::domain::daily_seed::{
     DAILY_FIRST_RELEASE_DATE, calculate_daily_streak, is_valid_iso_date,
 };
+use crate::domain::killer::{Cage, count_killer_solutions, validate_cages};
 use crate::domain::sudoku::{CELL_COUNT, Grid, count_solutions};
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
@@ -61,6 +62,8 @@ pub struct ActiveGameSnapshot {
     pub time_limit_seconds: Option<u32>,
     pub remaining_seconds: Option<u32>,
     pub timed_out: bool,
+    #[serde(default)]
+    pub killer_cages: Vec<KillerCageSnapshot>,
     pub puzzle: Vec<u8>,
     pub solution: Vec<u8>,
     pub entries: Vec<u8>,
@@ -68,8 +71,19 @@ pub struct ActiveGameSnapshot {
     pub elapsed_seconds: u32,
     pub hints_used: u16,
     pub completed: bool,
+    #[serde(default)]
+    pub abandoned: bool,
     pub undo_stack: Vec<GameMoveSnapshot>,
     pub redo_stack: Vec<GameMoveSnapshot>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/features/classic/api/"))]
+pub struct KillerCageSnapshot {
+    pub target_sum: u16,
+    pub cells: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -468,7 +482,7 @@ impl GameStore {
         elapsed_seconds: u32,
         hints_used: u16,
     ) -> Result<(), StoreError> {
-        if !matches!(mode, "classic" | "daily" | "timed") {
+        if !matches!(mode, "classic" | "daily" | "timed" | "killer") {
             return Err(StoreError::InvalidInput("mode permainan tidak dikenal"));
         }
         if difficulty.parse::<ClassicDifficulty>().is_err() {
@@ -658,9 +672,17 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
             "snapshot schema version is unsupported",
         ));
     }
-    if !matches!(snapshot.mode.as_str(), "classic" | "daily" | "timed") {
+    if !matches!(
+        snapshot.mode.as_str(),
+        "classic" | "daily" | "timed" | "killer"
+    ) {
         return Err(StoreError::InvalidSnapshot(
             "mode is not supported in this phase",
+        ));
+    }
+    if snapshot.mode != "killer" && !snapshot.killer_cages.is_empty() {
+        return Err(StoreError::InvalidSnapshot(
+            "killer cages are only valid for Killer mode",
         ));
     }
     if snapshot.mode == "daily"
@@ -745,6 +767,27 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
     let solution = Grid::from_cells(solution_cells)
         .map_err(|_| StoreError::InvalidSnapshot("solution violates Sudoku constraints"))?;
 
+    if snapshot.mode == "killer" {
+        let cages = snapshot
+            .killer_cages
+            .iter()
+            .map(|cage| Cage {
+                target_sum: cage.target_sum,
+                cells: cage.cells.clone(),
+            })
+            .collect::<Vec<_>>();
+        validate_cages(&solution, &cages)
+            .map_err(|_| StoreError::InvalidSnapshot("Killer cages are invalid"))?;
+        if count_killer_solutions(&puzzle, &cages, 2)
+            .map_err(|_| StoreError::InvalidSnapshot("Killer puzzle could not be validated"))?
+            != 1
+        {
+            return Err(StoreError::InvalidSnapshot(
+                "Killer puzzle must have exactly one solution",
+            ));
+        }
+    }
+
     if !solution.is_complete_solution() {
         return Err(StoreError::InvalidSnapshot("solution must fill all cells"));
     }
@@ -758,7 +801,7 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
             "given values must agree with the stored solution",
         ));
     }
-    if count_solutions(&puzzle, 2) != 1 {
+    if snapshot.mode != "killer" && count_solutions(&puzzle, 2) != 1 {
         return Err(StoreError::InvalidSnapshot(
             "puzzle must have exactly one solution",
         ));
@@ -781,7 +824,7 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
     validate_move_history(&puzzle, &snapshot.undo_stack)?;
     validate_move_history(&puzzle, &snapshot.redo_stack)?;
 
-    if snapshot.completed && snapshot.entries != snapshot.solution {
+    if snapshot.completed && !snapshot.abandoned && snapshot.entries != snapshot.solution {
         return Err(StoreError::InvalidSnapshot(
             "completed snapshot must match its solution",
         ));
@@ -793,10 +836,47 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::killer::generate_unique_killer;
     use crate::domain::sudoku::generate_unique;
     use ts_rs::TS;
 
     fn valid_snapshot(mode: &str) -> ActiveGameSnapshot {
+        if mode == "killer" {
+            let generated = generate_unique_killer(29).expect("Killer puzzle should generate");
+            return ActiveGameSnapshot {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                mode: mode.to_owned(),
+                puzzle_id: generated.fingerprint.to_string(),
+                seed: generated.seed.to_string(),
+                generator_version: generated.generator_version,
+                fingerprint: generated.fingerprint.to_string(),
+                difficulty: "easy".to_owned(),
+                difficulty_rating: 100,
+                highest_technique: "single".to_owned(),
+                daily_date: None,
+                time_limit_seconds: None,
+                remaining_seconds: None,
+                timed_out: false,
+                killer_cages: generated
+                    .cages
+                    .into_iter()
+                    .map(|cage| KillerCageSnapshot {
+                        target_sum: cage.target_sum,
+                        cells: cage.cells,
+                    })
+                    .collect(),
+                puzzle: generated.puzzle.cells().to_vec(),
+                solution: generated.solution.cells().to_vec(),
+                entries: generated.puzzle.cells().to_vec(),
+                notes: vec![Vec::new(); CELL_COUNT],
+                elapsed_seconds: 0,
+                hints_used: 0,
+                completed: false,
+                abandoned: false,
+                undo_stack: Vec::new(),
+                redo_stack: Vec::new(),
+            };
+        }
         let generated = generate_unique(29, 40).expect("test target should be reachable");
         ActiveGameSnapshot {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
@@ -812,6 +892,7 @@ mod tests {
             time_limit_seconds: (mode == "timed").then_some(300),
             remaining_seconds: (mode == "timed").then_some(240),
             timed_out: false,
+            killer_cages: Vec::new(),
             puzzle: generated.puzzle.cells().to_vec(),
             solution: generated.solution.cells().to_vec(),
             entries: generated.puzzle.cells().to_vec(),
@@ -819,6 +900,7 @@ mod tests {
             elapsed_seconds: 31,
             hints_used: 0,
             completed: false,
+            abandoned: false,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
         }
@@ -827,7 +909,7 @@ mod tests {
     #[test]
     fn migrates_database_and_round_trips_classic_daily_and_timed_snapshots() {
         let store = GameStore::in_memory().expect("store should initialize");
-        for mode in ["classic", "daily", "timed"] {
+        for mode in ["classic", "daily", "timed", "killer"] {
             let snapshot = valid_snapshot(mode);
             store
                 .save_active_game(&snapshot)
@@ -983,6 +1065,28 @@ mod tests {
         });
         assert!(matches!(
             store.save_active_game(&snapshot),
+            Err(StoreError::InvalidSnapshot(_))
+        ));
+    }
+
+    #[test]
+    fn validates_killer_snapshot_cage_coverage_targets_and_unique_solution() {
+        let store = GameStore::in_memory().expect("store should initialize");
+        let mut valid = valid_snapshot("killer");
+        store
+            .save_active_game(&valid)
+            .expect("valid Killer snapshot should save");
+
+        valid.killer_cages[0].target_sum = valid.killer_cages[0].target_sum.saturating_add(1);
+        assert!(matches!(
+            store.save_active_game(&valid),
+            Err(StoreError::InvalidSnapshot(_))
+        ));
+
+        let mut missing_cell = valid_snapshot("killer");
+        missing_cell.killer_cages[0].cells.pop();
+        assert!(matches!(
+            store.save_active_game(&missing_cell),
             Err(StoreError::InvalidSnapshot(_))
         ));
     }

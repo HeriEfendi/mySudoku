@@ -30,6 +30,7 @@ const activeSnapshot: ActiveGameSnapshot = {
   timeLimitSeconds: null,
   remainingSeconds: null,
   timedOut: false,
+  killerCages: [],
   puzzle: Array.from({ length: 81 }, () => 0),
   solution: Array.from({ length: 81 }, () => 1),
   entries: Array.from({ length: 81 }, (_, idx) => (idx < 30 ? 1 : 0)),
@@ -37,6 +38,7 @@ const activeSnapshot: ActiveGameSnapshot = {
   elapsedSeconds: 75,
   hintsUsed: 1,
   completed: false,
+  abandoned: false,
   undoStack: [],
   redoStack: [],
 }

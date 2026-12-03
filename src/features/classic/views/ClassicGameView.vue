@@ -38,6 +38,7 @@ const currentMode = computed(() => game.activeSnapshot.value?.mode ?? (typeof ro
 const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
   const snapshot = game.activeSnapshot.value
   if (snapshot?.timedOut) return 'timeout'
+  if (snapshot?.abandoned) return 'surrender'
   if (snapshot && game.entries.value.every((value, index) => value === snapshot.solution[index])) return 'win'
   return 'surrender'
 })
@@ -84,6 +85,7 @@ function confirmSurrender() {
   if (!snapshot || game.completed.value) return
   game.completed.value = true
   snapshot.completed = true
+  snapshot.abandoned = true
   game.persistSnapshot()
 }
 

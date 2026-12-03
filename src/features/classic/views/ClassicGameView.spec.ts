@@ -37,7 +37,7 @@ vi.mock('../api/gameStorage', () => ({
   recordClassicCompletion: vi.fn<typeof recordClassicCompletion>(),
   saveActiveGame: vi.fn<typeof saveActiveGame>(),
 }))
-vi.mock('../../timed/api/timedChallenge', () => ({ recordGameResult: vi.fn() }))
+vi.mock('../../timed/api/timedChallenge', () => ({ recordGameResult: vi.fn<typeof recordGameResult>() }))
 
 const SOLUTION = Array.from(
   '534678912672195348198342567859761423426853791713924856961537284287419635345286179',

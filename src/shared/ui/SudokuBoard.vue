@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import SudokuCell from './SudokuCell.vue'
+import type { KillerCageDto } from '../../features/killer/api/KillerCageDto'
 
 const props = withDefaults(
   defineProps<{
@@ -12,12 +13,14 @@ const props = withDefaults(
     conflictingIndices?: number[]
     wrongIndices?: number[]
     disabled?: boolean
+    cages?: KillerCageDto[]
   }>(),
   {
     notes: () => [],
     conflictingIndices: () => [],
     wrongIndices: () => [],
     disabled: false,
+    cages: () => [],
   },
 )
 
@@ -26,6 +29,60 @@ const emit = defineEmits<{
 }>()
 
 const boardElement = ref<HTMLElement | null>(null)
+const cageMap = computed(() => {
+  const map = Array.from({ length: 81 }, () => -1)
+  props.cages.forEach((cage, cageIndex) => cage.cells.forEach((cell) => { map[cell] = cageIndex }))
+  return map
+})
+
+const cageBorderPaths = computed(() => {
+  const horizontal = new Map<number, Set<number>>()
+  const vertical = new Map<number, Set<number>>()
+  const add = (map: Map<number, Set<number>>, line: number, segment: number) => {
+    const segments = map.get(line) ?? new Set<number>()
+    segments.add(segment)
+    map.set(line, segments)
+  }
+  for (let index = 0; index < 81; index++) {
+    const cage = cageMap.value[index] ?? -1
+    if (cage < 0) continue
+    const row = Math.floor(index / 9)
+    const col = index % 9
+    if (row > 0 && cageMap.value[index - 9] !== cage && row !== 3 && row !== 6) add(horizontal, row, col)
+    if (row < 8 && cageMap.value[index + 9] !== cage && row + 1 !== 3 && row + 1 !== 6) add(horizontal, row + 1, col)
+    if (col > 0 && cageMap.value[index - 1] !== cage && col !== 3 && col !== 6) add(vertical, col, row)
+    if (col < 8 && cageMap.value[index + 1] !== cage && col + 1 !== 3 && col + 1 !== 6) add(vertical, col + 1, row)
+  }
+  const paths: string[] = []
+  for (const [line, segments] of horizontal) {
+    const sorted = [...segments].sort((a, b) => a - b)
+    let start = sorted[0]
+    let end = start
+    for (const segment of sorted.slice(1)) {
+      if (segment === end + 1) end = segment
+      else { paths.push(`M ${start} ${line} H ${end + 1}`); start = segment; end = segment }
+    }
+    paths.push(`M ${start} ${line} H ${end + 1}`)
+  }
+  for (const [line, segments] of vertical) {
+    const sorted = [...segments].sort((a, b) => a - b)
+    let start = sorted[0]
+    let end = start
+    for (const segment of sorted.slice(1)) {
+      if (segment === end + 1) end = segment
+      else { paths.push(`M ${line} ${start} V ${end + 1}`); start = segment; end = segment }
+    }
+    paths.push(`M ${line} ${start} V ${end + 1}`)
+  }
+  return paths
+})
+
+function cageTarget(index: number): number | null {
+  const cageIndex = cageMap.value[index] ?? -1
+  if (cageIndex < 0) return null
+  const cage = props.cages[cageIndex]
+  return cage?.cells[0] === index ? cage.targetSum : null
+}
 
 watch(
   () => props.selectedIndex,
@@ -106,13 +163,18 @@ function moveSelection(event: KeyboardEvent) {
       :conflicting="conflictingIndices.includes(index)"
       :wrong="wrongIndices.includes(index)"
       :disabled="disabled"
+      :cage-target="cageTarget(index)"
       @select="emit('select', $event)"
     />
+    <svg v-if="cages.length" class="cage-overlay" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true">
+      <path v-for="(path, index) in cageBorderPaths" :key="index" :d="path" />
+    </svg>
   </div>
 </template>
 
 <style scoped>
 .sudoku-board {
+  position: relative;
   display: grid;
   width: min(100%, 31rem);
   grid-template-columns: repeat(9, minmax(0, 1fr));
@@ -123,6 +185,9 @@ function moveSelection(event: KeyboardEvent) {
   box-shadow: var(--shadow-card);
   touch-action: manipulation;
 }
+
+.cage-overlay { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cage-overlay path { fill: none; stroke: var(--color-ink-muted); stroke-width: .025; stroke-dasharray: .08 .06; vector-effect: non-scaling-stroke; }
 
 .sudoku-board[aria-disabled='true'] {
   opacity: 0.72;

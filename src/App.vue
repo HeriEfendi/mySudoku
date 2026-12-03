@@ -10,6 +10,7 @@ const pageSubtitle = computed(() => {
   if (route.name === 'classic') return 'Permainan Classic'
   if (route.name === 'daily') return 'Daily Challenge'
   if (route.name === 'timed') return 'Tantangan Waktu'
+  if (route.name === 'killer') return 'Killer Sudoku'
   if (route.name === 'settings') return 'Pengaturan'
   if (route.name === 'generator-lab') return 'Laboratorium Generator'
   return 'Sudoku Offline'

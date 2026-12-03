@@ -100,4 +100,26 @@ describe('SudokuBoard', () => {
 
     expect(wrapper.get('[data-cell-index="0"]').attributes('disabled')).toBeDefined()
   })
+
+  it('renders merged Killer cage outlines separately from the box grid', () => {
+    const cages = [
+      { targetSum: 10, cells: [0, 1] },
+      { targetSum: 3, cells: [2] },
+      { targetSum: 4, cells: [3] },
+    ]
+    const wrapper = mount(SudokuBoard, {
+      props: {
+        grid: Array.from({ length: 81 }, () => 0),
+        initialGrid: Array.from({ length: 81 }, () => 0),
+        selectedIndex: null,
+        activeDigit: null,
+        cages,
+      },
+    })
+    expect(wrapper.get('[data-cell-index="0"] .cage-target').text()).toBe('10')
+    expect(wrapper.get('[data-cell-index="2"]').classes()).toContain('box-right')
+    const paths = wrapper.findAll('.cage-overlay path').map((path) => path.attributes('d'))
+    expect(paths).toContain('M 0 1 H 2')
+    expect(paths.some((path) => path?.includes('M 3 '))).toBe(false)
+  })
 })

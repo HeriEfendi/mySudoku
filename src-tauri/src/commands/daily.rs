@@ -57,6 +57,7 @@ pub async fn open_daily_challenge(
         time_limit_seconds: None,
         remaining_seconds: None,
         timed_out: false,
+        killer_cages: Vec::new(),
         puzzle: puzzle_cells.clone(),
         solution: generated.puzzle.solution.cells().to_vec(),
         entries: puzzle_cells,
@@ -64,6 +65,7 @@ pub async fn open_daily_challenge(
         elapsed_seconds: 0,
         hints_used: 0,
         completed: false,
+        abandoned: false,
         undo_stack: Vec::new(),
         redo_stack: Vec::new(),
     };

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::Serialize;
 use tauri::State;
 
@@ -7,6 +9,7 @@ use crate::domain::cancellation::CancellationToken;
 use crate::domain::killer::{
     KillerDifficulty, generate_killer_at_difficulty_cancellable, generate_unique_killer,
 };
+use crate::storage::{FINGERPRINT_RETENTION_LIMIT, GameStore};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -108,14 +111,67 @@ pub async fn generate_killer_rated_puzzle(
     max_attempts: u16,
     request_id: String,
     registry: State<'_, GenerationRegistry>,
+    store: State<'_, GameStore>,
 ) -> Result<RatedKillerPuzzleDto, IpcErrorDto> {
+    let requested_difficulty = difficulty.clone();
+    let excluded = store
+        .recent_fingerprints("killer", &difficulty, FINGERPRINT_RETENTION_LIMIT)
+        .map_err(IpcErrorDto::from)?;
     let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        generate_killer_rated_dto(seed, difficulty, max_attempts, &cancellation)
+        generate_killer_rated_unique_dto(seed, difficulty, max_attempts, &cancellation, &excluded)
     })
     .await;
     registry.finish(&request_id).map_err(IpcErrorDto::from)?;
-    result.map_err(|error| IpcErrorDto::internal("generate_killer_rated_puzzle", error))?
+    let generated =
+        result.map_err(|error| IpcErrorDto::internal("generate_killer_rated_puzzle", error))??;
+    let fingerprint = generated.fingerprint.parse::<u64>().map_err(|_| {
+        IpcErrorDto::internal("generate_killer_rated_puzzle", "invalid fingerprint")
+    })?;
+    store
+        .record_fingerprint(
+            "killer",
+            &requested_difficulty,
+            fingerprint,
+            FINGERPRINT_RETENTION_LIMIT,
+        )
+        .map_err(IpcErrorDto::from)?;
+    Ok(generated)
+}
+
+fn generate_killer_rated_unique_dto(
+    seed: String,
+    difficulty: String,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+    excluded: &HashSet<u64>,
+) -> Result<RatedKillerPuzzleDto, IpcErrorDto> {
+    let parsed_seed = seed
+        .parse::<u64>()
+        .map_err(|_| IpcErrorDto::invalid_seed())?;
+    for offset in 0..10_u64 {
+        if cancellation.is_cancelled() {
+            return Err(IpcErrorDto::from(
+                crate::domain::killer::KillerGenerationError::Cancelled,
+            ));
+        }
+        let candidate_seed = parsed_seed.wrapping_add(offset.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let generated = generate_killer_rated_dto(
+            candidate_seed.to_string(),
+            difficulty.clone(),
+            max_attempts,
+            cancellation,
+        )?;
+        if !excluded.contains(&generated.fingerprint.parse::<u64>().map_err(|_| {
+            IpcErrorDto::internal("generate_killer_rated_puzzle", "invalid fingerprint")
+        })?) {
+            return Ok(generated);
+        }
+    }
+    Err(IpcErrorDto::internal(
+        "generate_killer_rated_puzzle",
+        "Batas percobaan deduplikasi Killer tercapai. Silakan coba lagi.",
+    ))
 }
 
 fn generate_killer_rated_dto(
@@ -165,9 +221,10 @@ fn generate_killer_rated_dto(
 mod tests {
     use super::{
         GeneratedKillerPuzzleDto, KillerCageDto, RatedKillerPuzzleDto, generate_killer_rated_dto,
-        generate_killer_unique_dto,
+        generate_killer_rated_unique_dto, generate_killer_unique_dto,
     };
     use crate::domain::cancellation::CancellationToken;
+    use std::collections::HashSet;
     use ts_rs::TS;
 
     #[test]
@@ -215,6 +272,25 @@ mod tests {
         assert_eq!(generated.difficulty, "hard");
         assert_eq!(generated.highest_technique, "triple");
         assert!(generated.fingerprint.parse::<u64>().is_ok());
+    }
+
+    #[test]
+    fn rated_generator_retries_fingerprints_excluded_for_killer_history() {
+        let cancellation = CancellationToken::default();
+        let first =
+            generate_killer_rated_dto("781".to_owned(), "easy".to_owned(), 200, &cancellation)
+                .expect("baseline Killer should generate");
+        let excluded = HashSet::from([first.fingerprint.parse().expect("fingerprint is numeric")]);
+        let retry = generate_killer_rated_unique_dto(
+            "781".to_owned(),
+            "easy".to_owned(),
+            200,
+            &cancellation,
+            &excluded,
+        )
+        .expect("deduplication should move to a different deterministic candidate");
+        assert!(!excluded.contains(&retry.fingerprint.parse().expect("fingerprint is numeric")));
+        assert_ne!(retry.seed, first.seed);
     }
 
     #[test]

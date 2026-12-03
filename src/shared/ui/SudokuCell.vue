@@ -14,12 +14,14 @@ const props = withDefaults(
     wrong?: boolean
     highlightedNoteDigit?: number | null
     disabled?: boolean
+    cageTarget?: number | null
   }>(),
   {
     notes: () => [],
     wrong: false,
     highlightedNoteDigit: null,
     disabled: false,
+    cageTarget: null,
   },
 )
 
@@ -67,6 +69,7 @@ const accessibleLabel = computed(() => {
     :disabled="disabled"
     @click="emit('select', index)"
   >
+    <span v-if="cageTarget !== null" class="cage-target" aria-hidden="true">{{ cageTarget }}</span>
     <span v-if="value !== 0" class="cell-value">{{ value }}</span>
     <span v-else-if="notes.length > 0" class="cell-notes" aria-hidden="true">
       <span
@@ -151,6 +154,8 @@ const accessibleLabel = computed(() => {
 .sudoku-cell.box-bottom {
   border-bottom: 2px solid var(--color-ink-muted);
 }
+
+.cage-target { position: absolute; top: 2px; left: 3px; z-index: 2; color: var(--color-ink-muted); font-size: clamp(.4rem, 1.2vw, .58rem); font-weight: 800; line-height: 1; }
 
 .cell-notes {
   display: grid;

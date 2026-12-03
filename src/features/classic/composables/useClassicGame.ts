@@ -251,6 +251,7 @@ export function useClassicGame() {
         timeLimitSeconds: null,
         remainingSeconds: null,
         timedOut: false,
+        killerCages: [],
         puzzle: [...generated.puzzle],
         solution: [...generated.solution],
         entries: [...generated.puzzle],
@@ -258,6 +259,7 @@ export function useClassicGame() {
         elapsedSeconds: 0,
         hintsUsed: 0,
         completed: false,
+        abandoned: false,
         undoStack: [],
         redoStack: [],
       }
@@ -479,6 +481,7 @@ export function useClassicGame() {
     canErase,
     canHint,
     restoreActiveGame,
+    hydrateSnapshot,
     resetCorruptGame,
     startNewGame,
     cancelCurrentGeneration,

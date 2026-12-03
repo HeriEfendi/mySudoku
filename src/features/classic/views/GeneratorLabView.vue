@@ -84,6 +84,7 @@ function currentSnapshot(): ActiveGameSnapshot | null {
     timeLimitSeconds: null,
     remainingSeconds: null,
     timedOut: false,
+    killerCages: [],
     puzzle: classic.puzzle,
     solution: classic.solution,
     entries: [...grid.value],
@@ -91,6 +92,7 @@ function currentSnapshot(): ActiveGameSnapshot | null {
     elapsedSeconds: 0,
     hintsUsed: 0,
     completed: false,
+    abandoned: false,
     undoStack: [],
     redoStack: [],
   }

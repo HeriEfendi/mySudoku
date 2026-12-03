@@ -137,16 +137,17 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 ## Tahap 3 — Killer Sudoku
 
-- [ ] Tambahkan mode Killer dengan tingkat Mudah, Sedang, Sulit, Ahli.
-- [ ] Generator membuat grid solusi Classic lalu mempartisi seluruh 81 sel menjadi kandang tersambung ortogonal.
-- [ ] Validasi setiap kandang: sel tidak tumpang tindih, jumlah target benar, tidak ada angka berulang, seluruh sel tercakup tepat sekali, total target 405.
-- [ ] Validasi puzzle Killer memenuhi aturan Classic dan memiliki tepat satu solusi melalui solver Killer.
-- [ ] Rating Killer mempertimbangkan teknik Classic dan deduksi kandang, bukan jumlah sel/kandang saja.
-- [ ] Tampilkan garis putus-putus dan target jumlah kandang bersama batas kotak 3×3.
-- [ ] Tandai konflik Killer serta konflik baris/kolom/kotak tanpa menghapus input.
-- [ ] Simpan metadata kandang, seed, versi algoritma, fingerprint, rating, dan state permainan.
-- [ ] Pastikan fingerprint Killer mencakup grid awal dan susunan kandang; deduplikasi berjalan per mode/kesulitan.
+- [x] Tambahkan mode Killer dengan tingkat Mudah, Sedang, Sulit, Ahli.
+- [x] Generator membuat grid solusi Classic lalu mempartisi seluruh 81 sel menjadi kandang tersambung ortogonal.
+- [x] Validasi setiap kandang: sel tidak tumpang tindih, jumlah target benar, tidak ada angka berulang, seluruh sel tercakup tepat sekali, total target 405.
+- [x] Validasi puzzle Killer memenuhi aturan Classic dan memiliki tepat satu solusi melalui solver Killer.
+- [x] Rating Killer mempertimbangkan teknik Classic dan deduksi kandang, bukan jumlah sel/kandang saja.
+- [x] Tampilkan garis putus-putus dan target jumlah kandang bersama batas kotak 3×3.
+- [x] Tandai konflik Killer serta konflik baris/kolom/kotak tanpa menghapus input.
+- [x] Simpan metadata kandang, seed, versi algoritma, fingerprint, rating, dan state permainan.
+- [x] Pastikan fingerprint Killer mencakup grid awal dan susunan kandang; deduplikasi berjalan per mode/kesulitan.
 - [ ] Uji empat level, keunikan solusi, validasi kandang, konflik, deduplikasi, pemulihan, dan responsivitas UI.
+  - Tes otomatis generator empat level, solver/keunikan, validasi snapshot kandang, fingerprint retry, konflik dan renderer telah lulus. Smoke test manual pemulihan dan layout di lebar 320 px masih terbuka.
 
 ## Tahap 4 — Konten lokal
 
@@ -216,25 +217,31 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 
 Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkasan singkat dan rujuk ke item checklist yang relevan.
 
-- **Tahap aktif:** Tahap 2 — Daily Challenge dan Tantangan Waktu (pekerjaan lokal sudah dimulai; belum selesai/terverifikasi).
-- **Fokus saat ini:** Tahap 2 — Daily Challenge dan Tantangan Waktu; seluruh 12 butir checklist Tahap 2 kini ditandai selesai berdasarkan implementasi dan verifikasi otomatis. Smoke test manual desktop/Android tetap menjadi validasi platform di gerbang Tahap 1/rilis lintas platform. Tahap 2 diteruskan atas arahan eksplisit pengguna sebelum gerbang manual Tahap 1 tertutup; dampaknya dicatat dan tidak menghapus kewajiban smoke test.
+- **Tahap aktif:** Tahap 3 — Killer Sudoku.
+- **Fokus saat ini:** Implementasi fitur Killer selesai untuk domain, penyimpanan, UI, konflik, dan deduplikasi. Satu gerbang uji Tahap 3 tetap terbuka untuk smoke test manual pemulihan/responsivitas; smoke test GUI/Android Tahap 1 juga masih terbuka dan tidak diklaim selesai.
 - **Terakhir selesai dan bukti verifikasi:**
   - Domain Rust (`src-tauri/src/domain/classic_game.rs` & `classic_rating.rs`): evaluasi konflik baris/kolom/kotak, validasi penyelesaian penuh, pemilihan petunjuk satu sel, dan deduplikasi hingga 1.000 fingerprint terbaru per mode/kesulitan.
   - Storage SQLite (`002_classic_mvp.sql` & `src-tauri/src/storage/mod.rs`): migrasi v1→v2, snapshot v2 dengan riwayat `undoStack`/`redoStack` tervalidasi, tabel `recent_fingerprints`, `preferences` tema, dan `game_stats` Classic.
   - Frontend & Shared UI: design tokens + tema Terang/Gelap/Ikuti Sistem (`src/shared/theme/themePreference.ts`), `SudokuBoard`/`SudokuCell`/`NumberPad` dengan catatan kandidat dan penanda non-warna, `GameTimer` + `usePlayTimer` (desktop lanjut saat blur/unfocus, Android jeda saat latar), `ActionToolbar`, `DifficultyPicker`, `ConfirmDialog` (`<dialog>` native), `StatusBanner`, `ThemeSelector`, `HomeView`, `ClassicGameView`, dan `SettingsView`.
-- **Verifikasi sesi Tahap 2:**
-  - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
-  - `cargo test --manifest-path src-tauri/Cargo.toml`: 58 lulus, 0 gagal; termasuk seed deterministik, validasi tanggal, streak, Daily snapshot/archive, migrasi v3, timed snapshot, dan stats.
+- **Verifikasi sesi Tahap 3:**
+  - `cargo fmt --manifest-path src-tauri/Cargo.toml`: lulus.
+  - `cargo test --manifest-path src-tauri/Cargo.toml`: 61 lulus, 0 gagal; termasuk empat rating Killer, keunikan solver, retry deduplikasi dan validasi/round-trip snapshot Killer.
   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus.
   - `npm run build`: lulus (`vue-tsc --build` + Vite).
   - `npm run lint`: lulus.
-  - `npm run test:unit -- --run`: 12 file, 34 tes lulus; termasuk lifecycle timer platform dan countdown.
+  - `npm run test:unit -- --run`: 13 file, 38 tes lulus; termasuk deteksi konflik Killer dan renderer cage.
   - `git diff --check`: lulus. Smoke test GUI/Android belum dijalankan.
 - **Pekerjaan sesi ini:** memperbaiki referensi stats lama dan menambahkan nilai metadata snapshot baru di Classic/lab/spec; pembaruan status dan handoff ini.
 - **Pekerjaan Tahap 2 sesi ini:** menyelesaikan kalender Daily, status dan streak, penyimpanan serta pemulihan snapshot, alur timed 5/10/15 menit, countdown timeout/read-only, statistik lintas mode, dan navigasi. Tes countdown ditambahkan. Toolchain stable dipasang dan verifikasi Rust/frontend lengkap lulus; seluruh butir Tahap 2 dicentang. Catatan kompatibilitas: saat `generatorVersion` berubah, versi lama harus tetap dipertahankan untuk regenerasi tanggal lama yang belum pernah dibuka.
 - **Pekerjaan UX hasil Classic sesi ini:** hasil menang kini membuka dialog modal “Selamat” dengan ilustrasi piala SVG orisinal dan aksi puzzle baru; permainan memiliki tombol Menyerah dengan dialog konfirmasi berikon bendera, dan hasil menyerah tersimpan sebagai selesai tanpa dicatat sebagai menang atau timeout. Restart mempertahankan mode Daily/Timed dengan kembali ke alur mode tersebut. Tes spesifik menang, aksi puzzle baru, membatalkan/konfirmasi menyerah, penyimpanan selesai, dan tanpa statistik menang/timeout ditambahkan.
+- **Pekerjaan Tahap 3 sesi ini:** menambahkan playable Killer di `/killer`, 4 tingkat kesulitan, UI kandang putus-putus/target, konflik Sudoku dan kandang, penyimpanan snapshot dengan cage metadata dan validasi solver Killer unik, statistik Killer, serta deduplikasi fingerprint per mode/kesulitan dengan retry seed terbatas. DTO snapshot typed diperbarui dan kompatibel baca dengan snapshot lama melalui serde default.
+- **Perbaikan visual Killer sesi ini:** batas kandang kini digambar sebagai garis putus-putus overlay yang inset dari tepi sel, sehingga tidak bertumpuk dengan garis kotak 3×3 yang tebal. Tes SudokuBoard menegaskan edge kandang dan edge kotak tetap terpisah.
+- **Penyempurnaan sambungan garis:** garis kandang dibuat kontinu melewati sambungan antar-sel (ujung diperpanjang sedikit untuk menutup celah garis grid); posisi garis disejajarkan ke tepi tepat saat mengikuti batas kotak 3×3, sedangkan batas kandang di tengah sel tetap inset. Tes renderer mencakup sambungan di batas kotak.
+- **Butir Tahap 3:** sembilan implementasi/verifikasi otomatis dicentang; item terakhir tetap terbuka karena mencakup smoke test manual pemulihan dan responsivitas 320 px. Bukti tes otomatis tercantum pada verifikasi sesi ini.
 - **Verifikasi sesi UX:** `npm run build`, `npm run lint`, dan `npm run test:unit -- --run` lulus; 12 file dan 35 tes. `git diff --check` lulus. Smoke test visual/manual belum dilakukan.
+- **Verifikasi perbaikan visual Killer:** `npm run build`, `npm run lint`, `npm run test:unit -- --run` lulus; 13 file dan 38 tes. `git diff --check` lulus; belum dilakukan smoke test visual langsung pada aplikasi.
 - **File UX yang berubah:** `src/features/classic/views/ClassicGameView.vue`, `src/features/classic/views/ClassicGameView.spec.ts`, `src/shared/ui/ConfirmDialog.vue`, `src/shared/ui/GameResultDialog.vue`.
+- **File Tahap 3 yang berubah:** `src/features/killer/views/KillerGameView.vue`, `src/features/killer/domain/killerConflicts.ts`, `src/features/killer/domain/killerConflicts.spec.ts`, `src/shared/ui/SudokuBoard.vue`, `src/shared/ui/SudokuCell.vue`, `src/shared/ui/SudokuBoard.spec.ts`, `src-tauri/src/storage/mod.rs`, `src-tauri/src/commands/killer.rs`, serta route/shell/home dan binding `ActiveGameSnapshot`/`KillerCageSnapshot`.
 - **Perintah test/build terakhir dan hasil sesi Tahap 1 sebelumnya:**
   - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus (0 warning/error).
@@ -243,7 +250,7 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
   - `npm run lint`: `oxlint` (0 warning/error) & `eslint` lulus.
   - `npm run build` (`vue-tsc --build` + `vite build`): lulus.
   - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan `/home/lenovo/www/mySudoku/src-tauri/target/release/my-sudoku`.
-- **Langkah berikutnya:** Smoke test manual GUI Linux untuk Daily/Timed termasuk restart dan timeout; smoke test Android bila NDK/perangkat tersedia. Uji kebijakan replay puzzle Daily yang sudah selesai dan regenerasi arsip lintas versi sebelum menaikkan `generatorVersion`.
+- **Langkah berikutnya:** Smoke test Killer di GUI Linux: semua 4 level, input/konflik kandang, menang/menyerah, restart dan pemulihan; periksa papan pada 320 px tanpa overflow. Lanjut smoke test Android saat NDK/perangkat tersedia. Tahap berikutnya setelah gerbang uji terpenuhi adalah Tahap 4 — konten lokal.
 - **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark dan smoke test Android belum dapat dijalankan.
 - **File yang berubah pada sesi terakhir:** `index.html`, `src/assets/{base,main}.css`, `src/App.vue`, `src/app/AppShell.vue`, `src/router/index.ts`, `src/shared/theme/{themePreference,themePreference.spec}.ts`, `src/shared/timer/{formatDuration,usePlayTimer,usePlayTimer.spec}.ts`, `src/shared/ui/{ActionToolbar,ConfirmDialog,DifficultyPicker,GameTimer,NumberPad,StatusBanner,SudokuBoard,SudokuCell,ThemeSelector}.vue`, `src/shared/ui/{ConfirmDialog,SudokuBoard}.spec.ts`, `src/features/home/views/{HomeView.vue,HomeView.spec.ts}`, `src/features/classic/{api/*,composables/useClassicGame.ts,views/ClassicGameView.vue,views/ClassicGameView.spec.ts,views/GeneratorLabView.vue}`, `src/features/settings/views/SettingsView.vue`, `src-tauri/src/{lib.rs,domain/mod.rs,domain/classic_game.rs,domain/classic_rating.rs,commands/error.rs,commands/classic.rs,commands/storage.rs,storage/mod.rs,storage/migrations/002_classic_mvp.sql}`, `IMPLEMENTATION_CHECKLIST.md`.
 

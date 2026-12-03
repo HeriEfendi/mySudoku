@@ -28,8 +28,9 @@ async function start() {
       difficulty: generated.difficulty, difficultyRating: generated.difficultyRating,
       highestTechnique: generated.highestTechnique, dailyDate: null, timeLimitSeconds: limit,
       remainingSeconds: limit, timedOut: false, puzzle: generated.puzzle, solution: generated.solution,
+      killerCages: [],
       entries: generated.puzzle, notes: Array.from({ length: 81 }, () => []), elapsedSeconds: 0,
-      hintsUsed: 0, completed: false, undoStack: [], redoStack: [],
+      hintsUsed: 0, completed: false, abandoned: false, undoStack: [], redoStack: [],
     }
     await saveActiveGame(snapshot)
     await router.push({ path: '/classic', query: { mode: 'timed' } })

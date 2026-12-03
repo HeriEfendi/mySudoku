@@ -196,6 +196,7 @@ onMounted(() => {
         </ul>
         <RouterLink class="primary-button" to="/daily">Buka Daily Challenge</RouterLink>
         <RouterLink class="secondary-button" to="/timed">Tantangan Waktu</RouterLink>
+        <RouterLink class="secondary-button" to="/killer">Main Killer Sudoku</RouterLink>
       </div>
     </section>
 
