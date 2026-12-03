@@ -1,6 +1,6 @@
 import { invokeCommand } from '../../../shared/api/ipcError'
 import type { ActiveGameSnapshot } from './ActiveGameSnapshot'
-import type { ClassicDifficultyStatDto } from './ClassicDifficultyStatDto'
+import type { GameModeStatDto } from '../../stats/api/GameModeStatDto'
 
 export async function saveActiveGame(snapshot: ActiveGameSnapshot): Promise<void> {
   await invokeCommand<void>(
@@ -38,9 +38,9 @@ export async function recordClassicCompletion(
   )
 }
 
-export async function loadClassicStats(): Promise<ClassicDifficultyStatDto[]> {
-  return invokeCommand<ClassicDifficultyStatDto[]>(
-    'load_classic_stats',
+export async function loadClassicStats(): Promise<GameModeStatDto[]> {
+  return invokeCommand<GameModeStatDto[]>(
+    'load_game_stats',
     undefined,
     'Statistik lokal gagal dimuat.',
   )

@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { computed, ref } from 'vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { usePlayTimer } from '../../../shared/timer/usePlayTimer'
+import { recordGameResult } from '../../timed/api/timedChallenge'
 import type { ActiveGameSnapshot } from '../api/ActiveGameSnapshot'
 import {
   CLASSIC_DEFAULT_MAX_ATTEMPTS,
@@ -148,7 +149,11 @@ export function useClassicGame() {
       persistSnapshot()
       if (recordStatsOnSolve && isTauri()) {
         try {
-          await recordClassicCompletion(base.difficulty, elapsedSeconds.value, hintsUsed.value)
+          if (base.mode === 'classic') {
+            await recordClassicCompletion(base.difficulty, elapsedSeconds.value, hintsUsed.value)
+          } else {
+            await recordGameResult({ ...base, elapsedSeconds: elapsedSeconds.value, hintsUsed: hintsUsed.value, completed: true }, true)
+          }
         } catch (error) {
           storageWarning.value = toAppIpcError(
             error,
@@ -185,12 +190,12 @@ export function useClassicGame() {
     wrongIndices.value = []
   }
 
-  async function restoreActiveGame(): Promise<void> {
+  async function restoreActiveGame(mode = 'classic'): Promise<void> {
     if (!isTauri()) return
     errorMessage.value = ''
     needsStorageReset.value = false
     try {
-      const snapshot = await loadActiveGame('classic')
+      const snapshot = await loadActiveGame(mode)
       if (!snapshot) return
       hydrateSnapshot(snapshot)
       await evaluateBoardState(false)
@@ -243,6 +248,9 @@ export function useClassicGame() {
         difficultyRating: generated.difficultyRating,
         highestTechnique: generated.highestTechnique,
         dailyDate: null,
+        timeLimitSeconds: null,
+        remainingSeconds: null,
+        timedOut: false,
         puzzle: [...generated.puzzle],
         solution: [...generated.solution],
         entries: [...generated.puzzle],

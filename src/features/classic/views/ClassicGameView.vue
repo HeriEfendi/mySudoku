@@ -9,6 +9,7 @@ import NumberPad from '../../../shared/ui/NumberPad.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
 import { formatDuration } from '../../../shared/timer/formatDuration'
+import { recordGameResult } from '../../timed/api/timedChallenge'
 import {
   CLASSIC_DIFFICULTY_OPTIONS,
   classicDifficultyLabel,
@@ -23,6 +24,8 @@ const game = useClassicGame()
 const showHintConfirm = ref(false)
 const showRestartConfirm = ref(false)
 const pendingDifficulty = ref<ClassicDifficulty | null>(null)
+const countdownSeconds = ref<number | null>(null)
+let countdownHandle: ReturnType<typeof setInterval> | null = null
 
 const difficultyLabel = computed(() =>
   classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
@@ -104,7 +107,24 @@ function handleKeydown(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
-  await game.restoreActiveGame()
+  const mode = typeof route.query.mode === 'string' ? route.query.mode : 'classic'
+  await game.restoreActiveGame(mode)
+  if (mode === 'timed' && game.activeSnapshot.value) {
+    countdownSeconds.value = game.activeSnapshot.value.remainingSeconds
+    countdownHandle = setInterval(() => {
+      if (game.isPausedByLifecycle.value || game.completed.value || countdownSeconds.value === null) return
+      countdownSeconds.value = Math.max(0, countdownSeconds.value - 1)
+      const snapshot = game.activeSnapshot.value
+      if (!snapshot) return
+      snapshot.remainingSeconds = countdownSeconds.value
+      if (countdownSeconds.value === 0) {
+        snapshot.timedOut = true
+        game.completed.value = true
+        game.persistSnapshot()
+        void recordGameResult(snapshot, false)
+      } else game.persistSnapshot()
+    }, 1000)
+  }
 
   const queryDifficulty = route.query.difficulty
   const autoStart = route.query.start === '1'
@@ -119,6 +139,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  if (countdownHandle !== null) clearInterval(countdownHandle)
   window.removeEventListener('keydown', handleKeydown)
   game.persistSnapshot()
 })
@@ -141,6 +162,7 @@ onBeforeUnmount(() => {
         <span class="hint-counter" :aria-label="`Petunjuk digunakan: ${game.hintsUsed.value}`">
           Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
         </span>
+        <span v-if="countdownSeconds !== null" class="hint-counter">Sisa: {{ formatDuration(countdownSeconds) }}</span>
       </div>
     </section>
 
@@ -174,7 +196,7 @@ onBeforeUnmount(() => {
 
     <section v-if="game.completed.value" class="completion-card" aria-label="Ringkasan selesai">
       <div>
-        <h2>Puzzle {{ difficultyLabel }} selesai</h2>
+        <h2>{{ game.activeSnapshot.value?.timedOut ? 'Waktu tantangan habis' : `Puzzle ${difficultyLabel} selesai` }}</h2>
         <p>
           Waktu: <strong>{{ formatDuration(game.elapsedSeconds.value) }}</strong> · Petunjuk:
           <strong>{{ game.hintsUsed.value }}</strong>

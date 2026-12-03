@@ -8,7 +8,7 @@ import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
 import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import type { ActiveGameSnapshot } from '../../classic/api/ActiveGameSnapshot'
-import type { ClassicDifficultyStatDto } from '../../classic/api/ClassicDifficultyStatDto'
+import type { GameModeStatDto } from '../../stats/api/GameModeStatDto'
 import {
   CLASSIC_DIFFICULTY_OPTIONS,
   classicDifficultyLabel,
@@ -22,7 +22,7 @@ import {
 
 const router = useRouter()
 const activeClassic = ref<ActiveGameSnapshot | null>(null)
-const stats = ref<ClassicDifficultyStatDto[]>([])
+const stats = ref<GameModeStatDto[]>([])
 const selectedDifficulty = ref<ClassicDifficulty>('easy')
 const errorMessage = ref('')
 const needsStorageReset = ref(false)
@@ -34,7 +34,7 @@ const filledCount = computed(() => {
 })
 
 const totalCompleted = computed(() =>
-  stats.value.reduce((sum, item) => sum + item.completedCount, 0),
+  stats.value.filter((item) => item.mode === 'classic').reduce((sum, item) => sum + item.completedCount, 0),
 )
 
 const upcomingModes = [
@@ -51,7 +51,7 @@ async function refreshHome() {
   try {
     const [saved, loadedStats] = await Promise.all([loadActiveGame('classic'), loadClassicStats()])
     activeClassic.value = saved
-    stats.value = loadedStats
+    stats.value = loadedStats.filter((item) => item.mode === 'classic')
   } catch (error) {
     const appError = toAppIpcError(error, 'Data permainan lokal gagal dimuat.')
     errorMessage.value = appError.message
@@ -194,6 +194,8 @@ onMounted(() => {
             <span class="stage-tag">{{ mode.stage }}</span>
           </li>
         </ul>
+        <RouterLink class="primary-button" to="/daily">Buka Daily Challenge</RouterLink>
+        <RouterLink class="secondary-button" to="/timed">Tantangan Waktu</RouterLink>
       </div>
     </section>
 

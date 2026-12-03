@@ -216,13 +216,19 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 
 Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkasan singkat dan rujuk ke item checklist yang relevan.
 
-- **Tahap aktif:** Tahap 1 — MVP Classic
-- **Fokus saat ini:** Penyelesaian MVP Classic (domain evaluasi/petunjuk/deduplikasi Rust, migrasi SQLite v2 + snapshot v2 + stats + preferensi tema, shared UI, Beranda, Permainan Classic, dan Pengaturan).
+- **Tahap aktif:** Tahap 2 — Daily Challenge dan Tantangan Waktu (pekerjaan lokal sudah dimulai; belum selesai/terverifikasi).
+- **Fokus saat ini:** Tahap 2: implementasi Daily dan Tantangan Waktu sudah disambungkan ke UI; lanjutkan review edge-case, verifikasi domain/storage Rust, dan smoke test. Gerbang smoke test Tahap 1 tetap terbuka untuk GUI/Android; Tahap 2 dilanjutkan atas arahan eksplisit pengguna, dampaknya tidak mengubah/menghapus pekerjaan gerbang tersebut.
 - **Terakhir selesai dan bukti verifikasi:**
   - Domain Rust (`src-tauri/src/domain/classic_game.rs` & `classic_rating.rs`): evaluasi konflik baris/kolom/kotak, validasi penyelesaian penuh, pemilihan petunjuk satu sel, dan deduplikasi hingga 1.000 fingerprint terbaru per mode/kesulitan.
   - Storage SQLite (`002_classic_mvp.sql` & `src-tauri/src/storage/mod.rs`): migrasi v1→v2, snapshot v2 dengan riwayat `undoStack`/`redoStack` tervalidasi, tabel `recent_fingerprints`, `preferences` tema, dan `game_stats` Classic.
   - Frontend & Shared UI: design tokens + tema Terang/Gelap/Ikuti Sistem (`src/shared/theme/themePreference.ts`), `SudokuBoard`/`SudokuCell`/`NumberPad` dengan catatan kandidat dan penanda non-warna, `GameTimer` + `usePlayTimer` (desktop lanjut saat blur/unfocus, Android jeda saat latar), `ActionToolbar`, `DifficultyPicker`, `ConfirmDialog` (`<dialog>` native), `StatusBanner`, `ThemeSelector`, `HomeView`, `ClassicGameView`, dan `SettingsView`.
-- **Perintah test/build terakhir dan hasil:**
+- **Verifikasi sesi terakhir:**
+  - `npm run type-check`: lulus setelah memperbaiki impor DTO statistik Classic yang sudah berubah menjadi `GameModeStatDto`, nama command stats, dan metadata snapshot.
+  - `npm run build`: gagal sebelumnya pada type-check; masalah type-check yang tercatat telah diperbaiki, build lengkap belum diulang.
+  - `cargo test --manifest-path src-tauri/Cargo.toml`: tidak berjalan; rustup tidak memiliki toolchain default (`rustup default stable` belum disetel/diinstal).
+- **Pekerjaan sesi ini:** memperbaiki referensi stats lama dan menambahkan nilai metadata snapshot baru di Classic/lab/spec; pembaruan status dan handoff ini.
+- **Pekerjaan Tahap 2 sesi ini:** layar Daily dengan kalender lokal sejak tanggal rilis, status penyelesaian/progres, streak, buka/resume tanggal; layar pemilihan kesulitan/durasi Tantangan Waktu; snapshot timed dan countdown tersimpan serta timeout menjadikan papan read-only; statistik hasil memakai command generik; navigasi/home diperbarui. Type-check/build, tes unit, dan lint frontend lulus pada verifikasi akhir. Belum ada item Tahap 2 dicentang selesai karena Rust dan skenario UI penuh belum diverifikasi.
+- **Perintah test/build terakhir dan hasil sesi Tahap 1 sebelumnya:**
   - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
   - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus (0 warning/error).
   - `cargo test --manifest-path src-tauri/Cargo.toml`: 53 lulus, 0 gagal.
@@ -230,7 +236,7 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
   - `npm run lint`: `oxlint` (0 warning/error) & `eslint` lulus.
   - `npm run build` (`vue-tsc --build` + `vite build`): lulus.
   - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan `/home/lenovo/www/mySudoku/src-tauri/target/release/my-sudoku`.
-- **Langkah berikutnya:** Jalankan smoke test interaktif GUI Linux (Classic 6 tingkat, catatan, undo/redo, petunjuk, tema, window controls) dan, bila toolchain/perangkat Android tersedia, selesaikan benchmark Android Tahap 0 serta smoke test Android Tahap 1 sebelum melanjutkan ke Tahap 2 (Daily Challenge & Tantangan Waktu).
+- **Langkah berikutnya:** Jalankan `cargo fmt --check`, Clippy, dan tes Rust setelah toolchain stable tersedia; tambah tes frontend untuk Daily/Timed, uji manual alur kalender/arsip dan countdown (timeout, app restart, Android background), periksa bahwa replay Daily selesai membuat puzzle baru atau jelaskan kebijakannya, dan pastikan pemulihan sesi multi-mode tidak saling menimpa. Setelah itu centang item Tahap 2 yang benar-benar tervalidasi. Kemudian selesaikan smoke test desktop Tahap 1 dan Android jika toolchain/perangkat tersedia.
 - **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark dan smoke test Android belum dapat dijalankan.
 - **File yang berubah pada sesi terakhir:** `index.html`, `src/assets/{base,main}.css`, `src/App.vue`, `src/app/AppShell.vue`, `src/router/index.ts`, `src/shared/theme/{themePreference,themePreference.spec}.ts`, `src/shared/timer/{formatDuration,usePlayTimer,usePlayTimer.spec}.ts`, `src/shared/ui/{ActionToolbar,ConfirmDialog,DifficultyPicker,GameTimer,NumberPad,StatusBanner,SudokuBoard,SudokuCell,ThemeSelector}.vue`, `src/shared/ui/{ConfirmDialog,SudokuBoard}.spec.ts`, `src/features/home/views/{HomeView.vue,HomeView.spec.ts}`, `src/features/classic/{api/*,composables/useClassicGame.ts,views/ClassicGameView.vue,views/ClassicGameView.spec.ts,views/GeneratorLabView.vue}`, `src/features/settings/views/SettingsView.vue`, `src-tauri/src/{lib.rs,domain/mod.rs,domain/classic_game.rs,domain/classic_rating.rs,commands/error.rs,commands/classic.rs,commands/storage.rs,storage/mod.rs,storage/migrations/002_classic_mvp.sql}`, `IMPLEMENTATION_CHECKLIST.md`.
 

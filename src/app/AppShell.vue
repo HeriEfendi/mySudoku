@@ -28,6 +28,8 @@ withDefaults(
         <nav class="shell-nav" aria-label="Navigasi utama">
           <RouterLink to="/" class="nav-link" active-class="is-active">Beranda</RouterLink>
           <RouterLink to="/classic" class="nav-link" active-class="is-active">Classic</RouterLink>
+          <RouterLink to="/daily" class="nav-link" active-class="is-active">Daily</RouterLink>
+          <RouterLink to="/timed" class="nav-link" active-class="is-active">Waktu</RouterLink>
           <RouterLink to="/settings" class="nav-link" active-class="is-active">Pengaturan</RouterLink>
         </nav>
 

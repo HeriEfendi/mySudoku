@@ -27,6 +27,9 @@ const activeSnapshot: ActiveGameSnapshot = {
   difficultyRating: 80,
   highestTechnique: 'locked_candidate',
   dailyDate: null,
+  timeLimitSeconds: null,
+  remainingSeconds: null,
+  timedOut: false,
   puzzle: Array.from({ length: 81 }, () => 0),
   solution: Array.from({ length: 81 }, () => 1),
   entries: Array.from({ length: 81 }, (_, idx) => (idx < 30 ? 1 : 0)),
@@ -68,8 +71,10 @@ describe('HomeView', () => {
     vi.mocked(loadActiveGame).mockResolvedValueOnce(activeSnapshot)
     vi.mocked(loadClassicStats).mockResolvedValueOnce([
       {
+        mode: 'classic',
         difficulty: 'medium',
         completedCount: 3,
+        timedOutCount: 0,
         bestTimeSeconds: 95,
         totalTimeSeconds: 320,
         totalHintsUsed: 2,
