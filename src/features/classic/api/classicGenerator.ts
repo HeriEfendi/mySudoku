@@ -1,5 +1,8 @@
 import { AppIpcError, invokeCommand } from '../../../shared/api/ipcError'
+import type { DifficultyOption } from '../../../shared/ui/DifficultyPicker.vue'
+import type { BoardEvaluationDto } from './BoardEvaluationDto'
 import type { GeneratedPuzzleDto } from './GeneratedPuzzleDto'
+import type { HintDto } from './HintDto'
 import type { RatedClassicPuzzleDto } from './RatedClassicPuzzleDto'
 
 export type ClassicDifficulty =
@@ -9,6 +12,63 @@ export type ClassicDifficulty =
   | 'expert'
   | 'master'
   | 'extreme'
+
+export const CLASSIC_DEFAULT_MAX_ATTEMPTS = 1000
+
+export const CLASSIC_DIFFICULTY_OPTIONS: DifficultyOption<ClassicDifficulty>[] = [
+  { value: 'easy', label: 'Mudah', hint: 'Single dasar' },
+  { value: 'medium', label: 'Sedang', hint: 'Kandidat & pasangan' },
+  { value: 'hard', label: 'Sulit', hint: 'Triplet & X-Wing' },
+  { value: 'expert', label: 'Ahli', hint: 'XY-Wing & coloring' },
+  { value: 'master', label: 'Master', hint: 'Swordfish' },
+  { value: 'extreme', label: 'Ekstrem', hint: 'Logika lanjutan' },
+]
+
+export function classicDifficultyLabel(difficulty: string): string {
+  return CLASSIC_DIFFICULTY_OPTIONS.find((item) => item.value === difficulty)?.label ?? difficulty
+}
+
+function validateRatedClassicPayload(
+  generated: RatedClassicPuzzleDto,
+  expectedDifficulty: ClassicDifficulty,
+): RatedClassicPuzzleDto {
+  if (
+    generated.puzzle.length !== 81 ||
+    generated.solution.length !== 81 ||
+    generated.puzzle.some((value) => !Number.isInteger(value) || value < 0 || value > 9) ||
+    generated.solution.some((value) => !Number.isInteger(value) || value < 1 || value > 9) ||
+    generated.difficulty !== expectedDifficulty ||
+    !/^\d+$/.test(generated.seed) ||
+    !/^\d+$/.test(generated.fingerprint)
+  ) {
+    throw new AppIpcError(
+      'INTERNAL',
+      'Generator mengembalikan data puzzle berating yang tidak valid.',
+    )
+  }
+
+  return generated
+}
+
+export async function startClassicGame(
+  difficulty: ClassicDifficulty,
+  maxAttempts: number,
+  requestId: string,
+  seed?: string,
+): Promise<RatedClassicPuzzleDto> {
+  const generated = await invokeCommand<RatedClassicPuzzleDto>(
+    'start_classic_game',
+    {
+      difficulty,
+      maxAttempts,
+      requestId,
+      seed: seed ?? null,
+    },
+    'Generator gagal membuat puzzle Classic.',
+  )
+
+  return validateRatedClassicPayload(generated, difficulty)
+}
 
 export async function generateClassicRatedPuzzle(
   seed: string,
@@ -27,19 +87,48 @@ export async function generateClassicRatedPuzzle(
     'Generator gagal membuat puzzle Classic.',
   )
 
-  if (
-    generated.puzzle.length !== 81 ||
-    generated.solution.length !== 81 ||
-    generated.puzzle.some((value) => !Number.isInteger(value) || value < 0 || value > 9) ||
-    generated.solution.some((value) => !Number.isInteger(value) || value < 1 || value > 9) ||
-    generated.difficulty !== difficulty ||
-    !/^\d+$/.test(generated.seed) ||
-    !/^\d+$/.test(generated.fingerprint)
-  ) {
-    throw new AppIpcError('INTERNAL', 'Generator mengembalikan data puzzle berating yang tidak valid.')
-  }
+  return validateRatedClassicPayload(generated, difficulty)
+}
 
-  return generated
+export async function evaluateClassicBoard(
+  puzzle: number[],
+  solution: number[],
+  entries: number[],
+): Promise<BoardEvaluationDto> {
+  return invokeCommand<BoardEvaluationDto>(
+    'evaluate_classic_board',
+    { puzzle, solution, entries },
+    'Pemeriksaan papan Classic gagal dijalankan.',
+  )
+}
+
+export async function requestClassicHint(
+  puzzle: number[],
+  solution: number[],
+  entries: number[],
+  preferredIndex?: number | null,
+): Promise<HintDto> {
+  const hint = await invokeCommand<HintDto>(
+    'request_classic_hint',
+    {
+      puzzle,
+      solution,
+      entries,
+      preferredIndex: preferredIndex ?? null,
+    },
+    'Petunjuk gagal dibuat.',
+  )
+  if (
+    !Number.isInteger(hint.index) ||
+    hint.index < 0 ||
+    hint.index >= 81 ||
+    !Number.isInteger(hint.digit) ||
+    hint.digit < 1 ||
+    hint.digit > 9
+  ) {
+    throw new AppIpcError('INTERNAL', 'Backend mengembalikan data petunjuk yang tidak valid.')
+  }
+  return hint
 }
 
 export async function cancelGeneration(requestId: string): Promise<boolean> {

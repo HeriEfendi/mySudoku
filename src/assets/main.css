@@ -19,11 +19,13 @@
 body {
   min-height: 100vh;
   margin: 0;
+  color: var(--color-ink);
   background: var(--color-canvas);
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -32,8 +34,10 @@ button {
 }
 
 button:focus-visible,
-input:focus-visible {
-  outline: 3px solid #d27b4c;
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 

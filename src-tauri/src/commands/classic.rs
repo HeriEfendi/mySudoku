@@ -1,13 +1,18 @@
+use std::collections::HashSet;
+
 use serde::Serialize;
 use tauri::State;
 
 use crate::commands::GenerationRegistry;
 use crate::commands::error::IpcErrorDto;
 use crate::domain::cancellation::CancellationToken;
+use crate::domain::classic_game::{evaluate_classic_board as eval_board, select_classic_hint};
 use crate::domain::classic_rating::{
     ClassicDifficulty, generate_classic_at_difficulty_cancellable,
+    generate_classic_at_difficulty_with_exclusions,
 };
 use crate::domain::sudoku::generate_unique;
+use crate::storage::{FINGERPRINT_RETENTION_LIMIT, GameStore};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -50,6 +55,40 @@ pub struct RatedClassicPuzzleDto {
     highest_technique: String,
     rating_steps: u16,
     attempts: u16,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    test,
+    ts(
+        export,
+        rename_all = "camelCase",
+        export_to = "../../src/features/classic/api/"
+    )
+)]
+pub struct BoardEvaluationDto {
+    conflicting_cells: Vec<u8>,
+    wrong_cells: Vec<u8>,
+    is_full: bool,
+    is_solved: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    test,
+    ts(
+        export,
+        rename_all = "camelCase",
+        export_to = "../../src/features/classic/api/"
+    )
+)]
+pub struct HintDto {
+    index: u8,
+    digit: u8,
 }
 
 #[tauri::command]
@@ -104,6 +143,130 @@ pub fn create_random_seed() -> String {
     rand::rng().random::<u64>().to_string()
 }
 
+#[tauri::command]
+pub async fn start_classic_game(
+    difficulty: String,
+    max_attempts: u16,
+    request_id: String,
+    seed: Option<String>,
+    registry: State<'_, GenerationRegistry>,
+    store: State<'_, GameStore>,
+) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
+    let parsed_difficulty = difficulty
+        .parse::<ClassicDifficulty>()
+        .map_err(|()| IpcErrorDto::invalid_difficulty("Classic"))?;
+    let parsed_seed = match seed {
+        Some(raw) => raw
+            .parse::<u64>()
+            .map_err(|_| IpcErrorDto::invalid_seed())?,
+        None => {
+            use rand::Rng;
+            rand::rng().random::<u64>()
+        }
+    };
+    let excluded = store
+        .recent_fingerprints(
+            "classic",
+            parsed_difficulty.as_str(),
+            FINGERPRINT_RETENTION_LIMIT,
+        )
+        .map_err(IpcErrorDto::from)?;
+
+    let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        generate_rated_classic_with_exclusions_dto(
+            parsed_seed,
+            parsed_difficulty,
+            max_attempts,
+            &cancellation,
+            &excluded,
+        )
+    })
+    .await;
+    registry.finish(&request_id).map_err(IpcErrorDto::from)?;
+
+    let dto = result.map_err(|error| IpcErrorDto::internal("start_classic_game", error))??;
+    let fingerprint = dto
+        .fingerprint
+        .parse::<u64>()
+        .map_err(|error| IpcErrorDto::internal("start_classic_game_fingerprint", error))?;
+    store
+        .record_fingerprint(
+            "classic",
+            parsed_difficulty.as_str(),
+            fingerprint,
+            FINGERPRINT_RETENTION_LIMIT,
+        )
+        .map_err(IpcErrorDto::from)?;
+    Ok(dto)
+}
+
+#[tauri::command]
+pub fn evaluate_classic_board(
+    puzzle: Vec<u8>,
+    solution: Vec<u8>,
+    entries: Vec<u8>,
+) -> Result<BoardEvaluationDto, IpcErrorDto> {
+    let evaluation = eval_board(&puzzle, &solution, &entries).map_err(IpcErrorDto::from)?;
+    Ok(BoardEvaluationDto {
+        conflicting_cells: evaluation.conflicting_cells,
+        wrong_cells: evaluation.wrong_cells,
+        is_full: evaluation.is_full,
+        is_solved: evaluation.is_solved,
+    })
+}
+
+#[tauri::command]
+pub fn request_classic_hint(
+    puzzle: Vec<u8>,
+    solution: Vec<u8>,
+    entries: Vec<u8>,
+    preferred_index: Option<u8>,
+) -> Result<HintDto, IpcErrorDto> {
+    let hint = select_classic_hint(&puzzle, &solution, &entries, preferred_index)
+        .map_err(IpcErrorDto::from)?;
+    Ok(HintDto {
+        index: hint.index,
+        digit: hint.digit,
+    })
+}
+
+fn rated_puzzle_to_dto(
+    generated: crate::domain::classic_rating::RatedPuzzle,
+) -> RatedClassicPuzzleDto {
+    RatedClassicPuzzleDto {
+        puzzle: generated.puzzle.puzzle.cells().to_vec(),
+        solution: generated.puzzle.solution.cells().to_vec(),
+        seed: generated.puzzle.seed.to_string(),
+        generator_version: generated.puzzle.generator_version,
+        fingerprint: generated.puzzle.fingerprint.to_string(),
+        difficulty: generated.rating.difficulty.as_str().to_owned(),
+        difficulty_rating: generated.rating.score,
+        highest_technique: generated.rating.highest_technique.as_str().to_owned(),
+        rating_steps: generated.rating.steps,
+        attempts: generated.attempts,
+    }
+}
+
+fn generate_rated_classic_with_exclusions_dto(
+    parsed_seed: u64,
+    difficulty: ClassicDifficulty,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+    excluded_fingerprints: &HashSet<u64>,
+) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
+    let generated = generate_classic_at_difficulty_with_exclusions(
+        parsed_seed,
+        difficulty,
+        max_attempts,
+        cancellation,
+        excluded_fingerprints,
+    )
+    .map_err(IpcErrorDto::from)?;
+
+    Ok(rated_puzzle_to_dto(generated))
+}
+
 fn generate_rated_classic_dto(
     seed: String,
     difficulty: String,
@@ -124,27 +287,19 @@ fn generate_rated_classic_dto(
     )
     .map_err(IpcErrorDto::from)?;
 
-    Ok(RatedClassicPuzzleDto {
-        puzzle: generated.puzzle.puzzle.cells().to_vec(),
-        solution: generated.puzzle.solution.cells().to_vec(),
-        seed: generated.puzzle.seed.to_string(),
-        generator_version: generated.puzzle.generator_version,
-        fingerprint: generated.puzzle.fingerprint.to_string(),
-        difficulty: generated.rating.difficulty.as_str().to_owned(),
-        difficulty_rating: generated.rating.score,
-        highest_technique: generated.rating.highest_technique.as_str().to_owned(),
-        rating_steps: generated.rating.steps,
-        attempts: generated.attempts,
-    })
+    Ok(rated_puzzle_to_dto(generated))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        GeneratedPuzzleDto, RatedClassicPuzzleDto, create_random_seed, generate_classic_unique_dto,
-        generate_rated_classic_dto,
+        BoardEvaluationDto, GeneratedPuzzleDto, HintDto, RatedClassicPuzzleDto, create_random_seed,
+        evaluate_classic_board, generate_classic_unique_dto, generate_rated_classic_dto,
+        generate_rated_classic_with_exclusions_dto, request_classic_hint,
     };
     use crate::domain::cancellation::CancellationToken;
+    use crate::domain::classic_rating::ClassicDifficulty;
+    use std::collections::HashSet;
     use ts_rs::TS;
 
     #[test]
@@ -223,10 +378,55 @@ mod tests {
     }
 
     #[test]
+    fn deduplication_skips_excluded_fingerprints_and_board_commands_work() {
+        let first = generate_rated_classic_with_exclusions_dto(
+            1,
+            ClassicDifficulty::Easy,
+            20,
+            &CancellationToken::default(),
+            &HashSet::new(),
+        )
+        .expect("first easy puzzle should succeed");
+        let excluded = HashSet::from([first.fingerprint.parse::<u64>().unwrap()]);
+        let second = generate_rated_classic_with_exclusions_dto(
+            1,
+            ClassicDifficulty::Easy,
+            20,
+            &CancellationToken::default(),
+            &excluded,
+        )
+        .expect("deduplicated easy puzzle should find another candidate");
+        assert_ne!(first.fingerprint, second.fingerprint);
+
+        let hint = request_classic_hint(
+            first.puzzle.clone(),
+            first.solution.clone(),
+            first.puzzle.clone(),
+            None,
+        )
+        .expect("hint should pick an empty cell");
+        assert_eq!(first.puzzle[usize::from(hint.index)], 0);
+        assert_eq!(first.solution[usize::from(hint.index)], hint.digit);
+
+        let eval = evaluate_classic_board(
+            first.puzzle.clone(),
+            first.solution.clone(),
+            first.solution.clone(),
+        )
+        .expect("solved board should evaluate");
+        assert!(eval.is_full);
+        assert!(eval.is_solved);
+        assert!(eval.wrong_cells.is_empty());
+    }
+
+    #[test]
     fn export_typescript_dto() {
         GeneratedPuzzleDto::export(&ts_rs::Config::default())
             .expect("TypeScript DTO export should succeed");
         RatedClassicPuzzleDto::export(&ts_rs::Config::default())
             .expect("rated puzzle DTO export should succeed");
+        BoardEvaluationDto::export(&ts_rs::Config::default())
+            .expect("board evaluation DTO export should succeed");
+        HintDto::export(&ts_rs::Config::default()).expect("hint DTO export should succeed");
     }
 }

@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::commands::RegistryError;
+use crate::domain::classic_game::BoardValidationError;
 use crate::domain::classic_rating::{ClassicDifficulty, RatedGenerationError, RatingError};
 use crate::domain::daily_seed::DailySeedError;
 use crate::domain::killer::{
@@ -310,6 +311,11 @@ impl From<StoreError> for IpcErrorDto {
                 false,
                 reason,
             ),
+            StoreError::InvalidInput(reason) => Self::new(
+                IpcErrorCode::InvalidInput,
+                format!("Input penyimpanan tidak valid: {reason}."),
+                false,
+            ),
             StoreError::Sql(err) => Self::with_details(
                 IpcErrorCode::StorageFailed,
                 "Gagal mengakses penyimpanan SQLite lokal pada perangkat.",
@@ -320,6 +326,30 @@ impl From<StoreError> for IpcErrorDto {
                 IpcErrorCode::StorageFailed,
                 "Koneksi penyimpanan lokal sedang tidak tersedia.",
                 true,
+            ),
+        }
+    }
+}
+
+impl From<BoardValidationError> for IpcErrorDto {
+    fn from(error: BoardValidationError) -> Self {
+        match error {
+            BoardValidationError::NoEmptyCellAvailable => Self::new(
+                IpcErrorCode::InvalidInput,
+                "Tidak ada sel kosong yang tersedia untuk petunjuk.",
+                false,
+            ),
+            BoardValidationError::LockedCellModified { index } => Self::with_details(
+                IpcErrorCode::InvalidInput,
+                "Sel angka awal terkunci tidak dapat diubah.",
+                false,
+                format!("cell_index={index}"),
+            ),
+            other => Self::with_details(
+                IpcErrorCode::InvalidInput,
+                "Keadaan papan Classic tidak valid untuk diproses.",
+                false,
+                format!("{other:?}"),
             ),
         }
     }

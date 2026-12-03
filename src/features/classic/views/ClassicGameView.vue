@@ -1,0 +1,481 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import ActionToolbar from '../../../shared/ui/ActionToolbar.vue'
+import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
+import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
+import GameTimer from '../../../shared/ui/GameTimer.vue'
+import NumberPad from '../../../shared/ui/NumberPad.vue'
+import StatusBanner from '../../../shared/ui/StatusBanner.vue'
+import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
+import { formatDuration } from '../../../shared/timer/formatDuration'
+import {
+  CLASSIC_DIFFICULTY_OPTIONS,
+  classicDifficultyLabel,
+  type ClassicDifficulty,
+} from '../api/classicGenerator'
+import { useClassicGame } from '../composables/useClassicGame'
+
+const route = useRoute()
+const router = useRouter()
+const game = useClassicGame()
+
+const showHintConfirm = ref(false)
+const showRestartConfirm = ref(false)
+const pendingDifficulty = ref<ClassicDifficulty | null>(null)
+
+const difficultyLabel = computed(() =>
+  classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
+)
+
+function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.value) {
+  if (game.isGenerating.value) return
+  if (game.isUnfinishedGame.value) {
+    pendingDifficulty.value = difficulty
+    showRestartConfirm.value = true
+    return
+  }
+  void game.startNewGame(difficulty)
+}
+
+function confirmNewGame() {
+  const target = pendingDifficulty.value ?? game.selectedDifficulty.value
+  showRestartConfirm.value = false
+  pendingDifficulty.value = null
+  void game.startNewGame(target)
+}
+
+function cancelNewGame() {
+  showRestartConfirm.value = false
+  pendingDifficulty.value = null
+}
+
+function requestHintWithConfirm() {
+  if (!game.canHint.value || game.isGenerating.value) return
+  showHintConfirm.value = true
+}
+
+function confirmHint() {
+  showHintConfirm.value = false
+  void game.applyHint()
+}
+
+function cancelHint() {
+  showHintConfirm.value = false
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (showHintConfirm.value || showRestartConfirm.value) return
+  const target = event.target as HTMLElement | null
+  if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) {
+      void game.redo()
+    } else {
+      void game.undo()
+    }
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+    event.preventDefault()
+    void game.redo()
+    return
+  }
+
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+
+  if (/^[1-9]$/.test(event.key)) {
+    event.preventDefault()
+    void game.inputDigit(Number(event.key))
+    return
+  }
+  if (event.key === 'Backspace' || event.key === 'Delete') {
+    event.preventDefault()
+    void game.eraseSelectedCell()
+    return
+  }
+  if (event.key.toLowerCase() === 'n') {
+    event.preventDefault()
+    game.toggleNotesMode()
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleKeydown)
+  await game.restoreActiveGame()
+
+  const queryDifficulty = route.query.difficulty
+  const autoStart = route.query.start === '1'
+  const validOption = CLASSIC_DIFFICULTY_OPTIONS.find((item) => item.value === queryDifficulty)
+  if (validOption) {
+    game.selectedDifficulty.value = validOption.value
+    if (autoStart && !game.hasActiveGame.value && !game.errorMessage.value) {
+      await router.replace({ path: '/classic' })
+      await game.startNewGame(validOption.value)
+    }
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  game.persistSnapshot()
+})
+</script>
+
+<template>
+  <div class="classic-page">
+    <section class="game-topbar">
+      <div class="mode-meta">
+        <span class="mode-pill">Classic</span>
+        <strong v-if="game.hasActiveGame.value" class="difficulty-badge">
+          {{ difficultyLabel }}
+        </strong>
+      </div>
+      <div class="meta-stats">
+        <GameTimer
+          :seconds="game.elapsedSeconds.value"
+          :paused="game.isPausedByLifecycle.value"
+        />
+        <span class="hint-counter" :aria-label="`Petunjuk digunakan: ${game.hintsUsed.value}`">
+          Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
+        </span>
+      </div>
+    </section>
+
+    <StatusBanner
+      v-if="game.errorMessage.value"
+      kind="error"
+      :message="game.errorMessage.value"
+      :action-label="
+        game.needsStorageReset.value
+          ? 'Hapus data rusak & mulai ulang'
+          : !game.isGenerating.value
+            ? 'Coba lagi'
+            : undefined
+      "
+      @action="
+        game.needsStorageReset.value
+          ? game.resetCorruptGame()
+          : game.startNewGame(game.selectedDifficulty.value)
+      "
+    />
+    <StatusBanner
+      v-if="game.storageWarning.value"
+      kind="error"
+      :message="game.storageWarning.value"
+    />
+    <StatusBanner
+      v-if="game.statusMessage.value"
+      :kind="game.completed.value ? 'success' : 'info'"
+      :message="game.statusMessage.value"
+    />
+
+    <section v-if="game.completed.value" class="completion-card" aria-label="Ringkasan selesai">
+      <div>
+        <h2>Puzzle {{ difficultyLabel }} selesai</h2>
+        <p>
+          Waktu: <strong>{{ formatDuration(game.elapsedSeconds.value) }}</strong> · Petunjuk:
+          <strong>{{ game.hintsUsed.value }}</strong>
+        </p>
+      </div>
+      <button type="button" class="primary-button" @click="requestNewGame()">
+        Main puzzle baru
+      </button>
+    </section>
+
+    <section class="play-layout">
+      <div class="board-column">
+        <SudokuBoard
+          :grid="game.entries.value"
+          :initial-grid="game.initialGrid.value"
+          :notes="game.notes.value"
+          :selected-index="game.selectedIndex.value"
+          :active-digit="game.activeDigit.value"
+          :conflicting-indices="game.conflictingIndices.value"
+          :wrong-indices="game.wrongIndices.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
+          @select="game.selectCell"
+        />
+
+        <ActionToolbar
+          :can-undo="game.canUndo.value"
+          :can-redo="game.canRedo.value"
+          :can-erase="game.canErase.value"
+          :notes-mode="game.notesMode.value"
+          :can-hint="game.canHint.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
+          @undo="game.undo"
+          @redo="game.redo"
+          @erase="game.eraseSelectedCell"
+          @toggle-notes="game.toggleNotesMode"
+          @hint="requestHintWithConfirm"
+        />
+
+        <NumberPad
+          :counts="game.digitCounts.value"
+          :active-digit="game.activeDigit.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
+          @choose="game.inputDigit"
+        />
+      </div>
+
+      <aside class="side-panel" aria-label="Pengaturan permainan Classic">
+        <div class="panel-card">
+          <h2>Permainan Baru</h2>
+          <p class="panel-hint">
+            Pilih tingkat kesulitan. Puzzle dibuat lokal dengan verifikasi solusi unik.
+          </p>
+          <DifficultyPicker
+            v-model="game.selectedDifficulty.value"
+            :options="CLASSIC_DIFFICULTY_OPTIONS"
+            :disabled="game.isGenerating.value"
+            aria-label="Tingkat kesulitan Classic"
+          />
+
+          <div class="panel-actions">
+            <button
+              type="button"
+              class="primary-button"
+              :disabled="game.isGenerating.value"
+              @click="requestNewGame()"
+            >
+              {{
+                game.isGenerating.value
+                  ? 'Membuat puzzle…'
+                  : game.hasActiveGame.value
+                    ? 'Mulai permainan baru'
+                    : 'Mulai bermain'
+              }}
+            </button>
+            <button
+              v-if="game.isGenerating.value"
+              type="button"
+              class="secondary-button"
+              :disabled="game.isCancelling.value"
+              @click="game.cancelCurrentGeneration()"
+            >
+              {{ game.isCancelling.value ? 'Membatalkan…' : 'Batalkan generasi' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-card shortcuts-card">
+          <h3>Pintasan Keyboard</h3>
+          <ul>
+            <li><kbd>1</kbd>–<kbd>9</kbd>: Isi angka atau sorot angka sejenis</li>
+            <li><kbd>Panah</kbd>: Pindah sel</li>
+            <li><kbd>N</kbd>: Ubah mode Catatan</li>
+            <li><kbd>Backspace</kbd> / <kbd>Del</kbd>: Hapus sel</li>
+            <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd>: Urungkan / Ulangi</li>
+          </ul>
+        </div>
+      </aside>
+    </section>
+
+    <ConfirmDialog
+      :open="showHintConfirm"
+      title="Gunakan petunjuk?"
+      message="Satu sel kosong akan diisi dengan angka dari solusi dan penghitung petunjuk bertambah satu."
+      confirm-label="Pakai petunjuk"
+      cancel-label="Batal"
+      @confirm="confirmHint"
+      @cancel="cancelHint"
+    />
+
+    <ConfirmDialog
+      :open="showRestartConfirm"
+      title="Mulai permainan baru?"
+      message="Permainan Classic saat ini belum selesai. Progres yang belum selesai akan digantikan dengan puzzle baru."
+      confirm-label="Mulai baru"
+      cancel-label="Lanjut main"
+      :danger="true"
+      @confirm="confirmNewGame"
+      @cancel="cancelNewGame"
+    />
+  </div>
+</template>
+
+<style scoped>
+.classic-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.game-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mode-meta,
+.meta-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.mode-pill {
+  padding: 0.3rem 0.7rem;
+  border-radius: 99px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.difficulty-badge {
+  font-size: 1rem;
+  color: var(--color-ink);
+}
+
+.hint-counter {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: 0.85rem;
+}
+
+.hint-counter strong {
+  color: var(--color-ink);
+}
+
+.completion-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-lg);
+  background: var(--color-accent-soft);
+}
+
+.completion-card h2 {
+  margin: 0 0 0.25rem;
+  color: var(--color-accent);
+  font-size: 1.15rem;
+}
+
+.completion-card p {
+  margin: 0;
+  color: var(--color-ink);
+}
+
+.play-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(16rem, 0.8fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.board-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: clamp(0.75rem, 2.5vw, 1.25rem);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.side-panel {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.panel-card {
+  padding: 1.1rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.panel-card h2,
+.panel-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.panel-hint {
+  margin: 0 0 0.9rem;
+  color: var(--color-ink-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.panel-actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.primary-button,
+.secondary-button {
+  min-height: 2.8rem;
+  padding: 0.55rem 1rem;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+
+.primary-button {
+  border: 0;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.primary-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.secondary-button {
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.shortcuts-card ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+}
+
+.shortcuts-card kbd {
+  padding: 0.1rem 0.3rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.25rem;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 820px) {
+  .play-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 400px) {
+  .board-column,
+  .panel-card {
+    padding: 0.65rem;
+    border-radius: var(--radius-md);
+  }
+}
+</style>

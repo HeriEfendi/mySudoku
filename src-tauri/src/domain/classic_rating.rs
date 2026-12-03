@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use rand::{SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 
@@ -279,7 +281,7 @@ pub fn generate_classic_at_difficulty(
     difficulty: ClassicDifficulty,
     max_attempts: u16,
 ) -> Result<RatedPuzzle, RatedGenerationError> {
-    generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, None)
+    generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, None, None)
 }
 
 pub fn generate_classic_at_difficulty_cancellable(
@@ -288,7 +290,23 @@ pub fn generate_classic_at_difficulty_cancellable(
     max_attempts: u16,
     cancellation: &CancellationToken,
 ) -> Result<RatedPuzzle, RatedGenerationError> {
-    generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, Some(cancellation))
+    generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, Some(cancellation), None)
+}
+
+pub fn generate_classic_at_difficulty_with_exclusions(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+    excluded_fingerprints: &HashSet<u64>,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    generate_classic_at_difficulty_inner(
+        seed,
+        difficulty,
+        max_attempts,
+        Some(cancellation),
+        Some(excluded_fingerprints),
+    )
 }
 
 fn generate_classic_at_difficulty_inner(
@@ -296,6 +314,7 @@ fn generate_classic_at_difficulty_inner(
     difficulty: ClassicDifficulty,
     max_attempts: u16,
     cancellation: Option<&CancellationToken>,
+    excluded_fingerprints: Option<&HashSet<u64>>,
 ) -> Result<RatedPuzzle, RatedGenerationError> {
     if max_attempts == 0 {
         return Err(RatedGenerationError::InvalidAttemptLimit);
@@ -416,7 +435,11 @@ fn generate_classic_at_difficulty_inner(
         }
 
         if rating.difficulty == difficulty {
-            puzzle.fingerprint = fingerprint(&puzzle.puzzle);
+            let candidate_fingerprint = fingerprint(&puzzle.puzzle);
+            if excluded_fingerprints.is_some_and(|set| set.contains(&candidate_fingerprint)) {
+                continue;
+            }
+            puzzle.fingerprint = candidate_fingerprint;
             return Ok(RatedPuzzle {
                 puzzle,
                 rating,

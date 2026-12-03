@@ -1,18 +1,22 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import SudokuCell from './SudokuCell.vue'
 
 const props = withDefaults(
   defineProps<{
     grid: number[]
     initialGrid: number[]
+    notes?: number[][]
     selectedIndex: number | null
     activeDigit: number | null
     conflictingIndices?: number[]
+    wrongIndices?: number[]
     disabled?: boolean
   }>(),
   {
+    notes: () => [],
     conflictingIndices: () => [],
+    wrongIndices: () => [],
     disabled: false,
   },
 )
@@ -34,6 +38,16 @@ watch(
   },
 )
 
+const highlightedDigit = computed<number | null>(() => {
+  if (props.selectedIndex !== null) {
+    const selectedValue = props.grid[props.selectedIndex] ?? 0
+    if (selectedValue !== 0) {
+      return selectedValue
+    }
+  }
+  return props.activeDigit
+})
+
 function isRelated(index: number): boolean {
   if (props.selectedIndex === null) return false
   const selectedRow = Math.floor(props.selectedIndex / 9)
@@ -48,13 +62,6 @@ function isRelated(index: number): boolean {
       (Math.floor(row / 3) === Math.floor(selectedRow / 3) &&
         Math.floor(column / 3) === Math.floor(selectedColumn / 3)))
   )
-}
-
-function highlightedDigit(): number | null {
-  if (props.selectedIndex !== null && props.grid[props.selectedIndex] !== 0) {
-    return props.grid[props.selectedIndex] ?? null
-  }
-  return props.activeDigit
 }
 
 function moveSelection(event: KeyboardEvent) {
@@ -90,11 +97,14 @@ function moveSelection(event: KeyboardEvent) {
       :key="index"
       :index="index"
       :value="grid[index] ?? 0"
+      :notes="notes[index] ?? []"
       :fixed="(initialGrid[index] ?? 0) !== 0"
       :selected="selectedIndex === index"
       :related="isRelated(index)"
-      :matching="highlightedDigit() !== null && grid[index] === highlightedDigit()"
+      :matching="highlightedDigit !== null && (grid[index] ?? 0) === highlightedDigit"
+      :highlighted-note-digit="highlightedDigit"
       :conflicting="conflictingIndices.includes(index)"
+      :wrong="wrongIndices.includes(index)"
       :disabled="disabled"
       @select="emit('select', $event)"
     />
@@ -115,6 +125,6 @@ function moveSelection(event: KeyboardEvent) {
 }
 
 .sudoku-board[aria-disabled='true'] {
-  opacity: 0.6;
+  opacity: 0.72;
 }
 </style>

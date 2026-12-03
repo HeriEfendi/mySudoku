@@ -23,9 +23,18 @@ withDefaults(
           <h1>{{ subtitle }}</h1>
         </div>
       </div>
-      <div class="shell-actions">
-        <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
-        <DesktopWindowControls />
+
+      <div class="shell-right">
+        <nav class="shell-nav" aria-label="Navigasi utama">
+          <RouterLink to="/" class="nav-link" active-class="is-active">Beranda</RouterLink>
+          <RouterLink to="/classic" class="nav-link" active-class="is-active">Classic</RouterLink>
+          <RouterLink to="/settings" class="nav-link" active-class="is-active">Pengaturan</RouterLink>
+        </nav>
+
+        <div class="shell-actions">
+          <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
+          <DesktopWindowControls />
+        </div>
       </div>
     </header>
 
@@ -44,7 +53,7 @@ withDefaults(
 .app-shell {
   width: min(100%, 76rem);
   margin: 0 auto;
-  padding: clamp(1.1rem, 4vw, 2.5rem);
+  padding: clamp(0.85rem, 3.2vw, 2rem);
 }
 
 .shell-header,
@@ -55,57 +64,85 @@ withDefaults(
 }
 
 .shell-header {
-  gap: 0.9rem;
-  margin-bottom: clamp(2rem, 6vw, 3.5rem);
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin-bottom: clamp(1.1rem, 3.5vw, 2rem);
 }
 
 .shell-brand,
-.shell-actions {
+.shell-right,
+.shell-actions,
+.shell-nav {
   display: flex;
   align-items: center;
-  gap: 0.8rem;
+  gap: 0.65rem;
+}
+
+.shell-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .shell-actions {
-  justify-content: flex-end;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .brand-mark {
   display: grid;
-  width: 2.8rem;
+  width: 2.6rem;
   aspect-ratio: 1;
   place-items: center;
-  border-radius: 0.85rem;
+  border-radius: 0.8rem;
   background: var(--color-accent);
-  color: #ffffff;
-  font-size: 1.55rem;
+  color: var(--color-accent-ink);
+  font-size: 1.45rem;
   font-weight: 800;
 }
 
 .shell-header h1 {
   margin: 0;
   color: var(--color-ink);
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 
 .eyebrow {
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.2rem;
   color: var(--color-ink-muted);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 750;
   letter-spacing: 0.12em;
+}
+
+.nav-link {
+  display: inline-flex;
+  min-height: 2.35rem;
+  align-items: center;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.nav-link.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
 }
 
 .offline-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.42rem 0.7rem;
+  gap: 0.4rem;
+  padding: 0.38rem 0.65rem;
   border: 1px solid var(--color-line);
   border-radius: 99px;
   color: var(--color-ink-muted);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
 }
 
 .offline-badge span {
@@ -128,15 +165,20 @@ withDefaults(
     align-items: flex-start;
   }
 
-  .shell-actions {
-    align-items: flex-end;
-    flex-direction: column;
+  .shell-right {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 
 @media (max-width: 400px) {
   .app-shell {
-    padding: 0.85rem;
+    padding: 0.65rem;
+  }
+
+  .nav-link {
+    padding: 0.3rem 0.55rem;
+    font-size: 0.78rem;
   }
 }
 </style>

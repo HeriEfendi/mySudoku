@@ -1,19 +1,67 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.35rem;
+  --space-6: 1.75rem;
+
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.1rem;
+
   --color-canvas: #f3f6f5;
   --color-surface: #ffffff;
   --color-surface-muted: #e8efed;
   --color-ink: #172f36;
-  --color-ink-muted: #62777b;
+  --color-ink-muted: #586f74;
   --color-line: #cad7d4;
   --color-accent: #176f68;
+  --color-accent-ink: #ffffff;
   --color-accent-soft: #dcefeb;
   --color-warning: #a64e2d;
+  --color-danger: #9b2c20;
+  --color-danger-soft: #f9deda;
+  --color-selected-bg: #f4dfc9;
+  --color-selected-ring: #b8673e;
+  --color-selected-ink: #57331f;
+  --color-match-bg: #d7e8f4;
+  --color-match-ink: #1c5273;
+  --color-focus-ring: #d27b4c;
   --shadow-card: 0 14px 40px rgb(23 47 54 / 8%);
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #142326;
+  --color-surface: #1d3033;
+  --color-surface-muted: #294044;
+  --color-ink: #edf4f2;
+  --color-ink-muted: #aec1bd;
+  --color-line: #456064;
+  --color-accent: #84d0c0;
+  --color-accent-ink: #0d2624;
+  --color-accent-soft: #294b48;
+  --color-warning: #ffad86;
+  --color-danger: #ff9f94;
+  --color-danger-soft: #4e2320;
+  --color-selected-bg: #513b29;
+  --color-selected-ring: #e89b6e;
+  --color-selected-ink: #fde9d6;
+  --color-match-bg: #23475e;
+  --color-match-ink: #cbe8fb;
+  --color-focus-ring: #f2a679;
+  --shadow-card: 0 14px 40px rgb(0 0 0 / 22%);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --color-canvas: #142326;
     --color-surface: #1d3033;
@@ -22,10 +70,29 @@
     --color-ink-muted: #aec1bd;
     --color-line: #456064;
     --color-accent: #84d0c0;
+    --color-accent-ink: #0d2624;
     --color-accent-soft: #294b48;
     --color-warning: #ffad86;
-    --shadow-card: 0 14px 40px rgb(0 0 0 / 18%);
+    --color-danger: #ff9f94;
+    --color-danger-soft: #4e2320;
+    --color-selected-bg: #513b29;
+    --color-selected-ring: #e89b6e;
+    --color-selected-ink: #fde9d6;
+    --color-match-bg: #23475e;
+    --color-match-ink: #cbe8fb;
+    --color-focus-ring: #f2a679;
+    --shadow-card: 0 14px 40px rgb(0 0 0 / 22%);
   }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(12 24 27 / 55%);
 }
 
 @media (prefers-reduced-motion: reduce) {

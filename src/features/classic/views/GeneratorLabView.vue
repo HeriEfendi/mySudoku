@@ -71,18 +71,25 @@ function currentSnapshot(): ActiveGameSnapshot | null {
   if (mode.value !== 'classic' || !classic) return null
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     mode: 'classic',
     puzzleId: classic.fingerprint,
     seed: classic.seed,
     generatorVersion: classic.generatorVersion,
     fingerprint: classic.fingerprint,
+    difficulty: classic.difficulty ?? difficulty.value,
+    difficultyRating: classic.difficultyRating ?? 0,
+    highestTechnique: classic.highestTechnique ?? 'naked_single',
+    dailyDate: null,
     puzzle: classic.puzzle,
     solution: classic.solution,
     entries: [...grid.value],
     notes: Array.from({ length: 81 }, () => []),
     elapsedSeconds: 0,
     hintsUsed: 0,
+    completed: false,
+    undoStack: [],
+    redoStack: [],
   }
 }
 

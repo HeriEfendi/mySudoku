@@ -26,13 +26,20 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::classic::generate_classic_unique_puzzle,
             commands::classic::generate_classic_rated_puzzle,
+            commands::classic::start_classic_game,
+            commands::classic::evaluate_classic_board,
+            commands::classic::request_classic_hint,
             commands::classic::create_random_seed,
             commands::killer::generate_killer_unique_puzzle,
             commands::killer::generate_killer_rated_puzzle,
             commands::cancel_generation,
             commands::storage::save_active_game,
             commands::storage::load_active_game,
-            commands::storage::delete_active_game
+            commands::storage::delete_active_game,
+            commands::storage::get_theme_preference,
+            commands::storage::set_theme_preference,
+            commands::storage::record_classic_completion,
+            commands::storage::load_classic_stats
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

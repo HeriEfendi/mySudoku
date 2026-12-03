@@ -24,7 +24,7 @@ describe('SudokuBoard', () => {
     expect(wrapper.get('[data-cell-index="0"]').classes()).toContain('is-fixed')
   })
 
-  it('highlights every matching digit when a keypad digit is active', () => {
+  it('highlights every matching digit when a keypad digit is active and hides matching on empty cell without activeDigit', () => {
     const wrapper = mount(SudokuBoard, {
       props: {
         grid,
@@ -35,6 +35,40 @@ describe('SudokuBoard', () => {
     })
 
     expect(wrapper.findAll('.is-match')).toHaveLength(2)
+
+    const emptySelected = mount(SudokuBoard, {
+      props: {
+        grid,
+        initialGrid: grid,
+        selectedIndex: 1,
+        activeDigit: null,
+      },
+    })
+    expect(emptySelected.findAll('.is-match')).toHaveLength(0)
+  })
+
+  it('renders candidate notes, conflict indicators, and wrong indicators without relying on color only', () => {
+    const notes = Array.from({ length: 81 }, () => [] as number[])
+    notes[1] = [2, 7]
+
+    const wrapper = mount(SudokuBoard, {
+      props: {
+        grid,
+        initialGrid: grid,
+        notes,
+        selectedIndex: 0,
+        activeDigit: null,
+        conflictingIndices: [4],
+        wrongIndices: [2],
+      },
+    })
+
+    expect(wrapper.get('[data-cell-index="1"]').attributes('aria-label')).toContain('catatan 2 7')
+    expect(wrapper.get('[data-cell-index="1"]').text()).toContain('2')
+    expect(wrapper.get('[data-cell-index="4"]').classes()).toContain('is-conflicting')
+    expect(wrapper.get('[data-cell-index="4"] .conflict-mark').text()).toBe('!')
+    expect(wrapper.get('[data-cell-index="2"]').classes()).toContain('is-wrong')
+    expect(wrapper.get('[data-cell-index="2"] .wrong-mark').text()).toBe('×')
   })
 
   it('emits cell selection and moves selection with arrow keys', async () => {

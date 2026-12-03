@@ -1,0 +1,242 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { isTauri } from '@tauri-apps/api/core'
+import { AppIpcError } from '../../../shared/api/ipcError'
+import {
+  cancelGeneration,
+  evaluateClassicBoard,
+  requestClassicHint,
+  startClassicGame,
+} from '../api/classicGenerator'
+import {
+  deleteActiveGame,
+  loadActiveGame,
+  recordClassicCompletion,
+  saveActiveGame,
+} from '../api/gameStorage'
+import ClassicGameView from './ClassicGameView.vue'
+
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: vi.fn<typeof isTauri>().mockReturnValue(true),
+}))
+vi.mock('../api/classicGenerator', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/classicGenerator')>()
+  return {
+    ...actual,
+    cancelGeneration: vi.fn<typeof cancelGeneration>(),
+    evaluateClassicBoard: vi.fn<typeof evaluateClassicBoard>(),
+    requestClassicHint: vi.fn<typeof requestClassicHint>(),
+    startClassicGame: vi.fn<typeof startClassicGame>(),
+  }
+})
+vi.mock('../api/gameStorage', () => ({
+  deleteActiveGame: vi.fn<typeof deleteActiveGame>(),
+  loadActiveGame: vi.fn<typeof loadActiveGame>(),
+  recordClassicCompletion: vi.fn<typeof recordClassicCompletion>(),
+  saveActiveGame: vi.fn<typeof saveActiveGame>(),
+}))
+
+const SOLUTION = Array.from(
+  '534678912672195348198342567859761423426853791713924856961537284287419635345286179',
+  Number,
+)
+// Cell 0 is locked given (5), cell 1 is locked given (3), cell 2 is editable empty (solution 4), cell 3 is editable empty (solution 6)
+const PUZZLE = Array.from(
+  '530078912672195348198342567859761423426853791713924856961537284287419635345286179',
+  Number,
+)
+
+async function mountClassicView(query = {}) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div />' } },
+      { path: '/classic', component: ClassicGameView },
+    ],
+  })
+  await router.push({ path: '/classic', query })
+  await router.isReady()
+
+  const wrapper = mount(ClassicGameView, {
+    global: {
+      plugins: [router],
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+describe('ClassicGameView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isTauri).mockReturnValue(true)
+    vi.mocked(loadActiveGame).mockResolvedValue(null)
+    vi.mocked(saveActiveGame).mockResolvedValue()
+    vi.mocked(deleteActiveGame).mockResolvedValue()
+    vi.mocked(recordClassicCompletion).mockResolvedValue()
+    vi.mocked(cancelGeneration).mockResolvedValue(true)
+
+    vi.mocked(startClassicGame).mockResolvedValue({
+      puzzle: [...PUZZLE],
+      solution: [...SOLUTION],
+      seed: '101',
+      generatorVersion: 4,
+      fingerprint: '9999',
+      difficulty: 'easy',
+      difficultyRating: 120,
+      highestTechnique: 'naked_single',
+      ratingSteps: 10,
+      attempts: 1,
+    })
+
+    vi.mocked(evaluateClassicBoard).mockImplementation(async (puzzle, solution, entries) => {
+      const conflictingCells: number[] = []
+      if (entries[2] === 5) conflictingCells.push(0, 2)
+      const isFull = !entries.includes(0)
+      const isSolved = isFull && entries.every((val, idx) => val === solution[idx])
+      const wrongCells =
+        isFull && !isSolved
+          ? entries
+              .map((val, idx) => (val !== solution[idx] ? idx : -1))
+              .filter((idx) => idx !== -1)
+          : []
+      void puzzle
+      return { conflictingCells, wrongCells, isFull, isSolved }
+    })
+
+    vi.mocked(requestClassicHint).mockImplementation(async (_puzzle, solution, entries) => {
+      const emptyIdx = entries.findIndex((val) => val === 0)
+      return { index: emptyIdx, digit: solution[emptyIdx]! }
+    })
+  })
+
+  it('starts a game, locks givens, highlights on keypad without cell, and updates counts', async () => {
+    const wrapper = await mountClassicView()
+
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    await flushPromises()
+
+    expect(startClassicGame).toHaveBeenCalledWith('easy', 1000, expect.any(String))
+
+    // Selecting locked cell 0 and clicking digit 9 only highlights 9 without overwriting cell 0
+    await wrapper.get('[data-cell-index="0"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 9,"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="0"]').text()).toBe('5')
+    expect(wrapper.findAll('.is-match')).toHaveLength(9)
+
+    // Selecting editable cell 2 and entering conflicting 5 marks conflicts without deleting entry
+    await wrapper.get('[data-cell-index="2"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 5,"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').text()).toContain('5')
+    expect(wrapper.get('[data-cell-index="2"]').classes()).toContain('is-conflicting')
+
+    // Erasing cell 2 clears it
+    await wrapper.findAll('.tool-button').find((b) => b.text() === 'Hapus')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').text()).toBe('')
+  })
+
+  it('supports candidate notes, clearing notes on answer, and undo/redo order', async () => {
+    const wrapper = await mountClassicView()
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-cell-index="2"]').trigger('click')
+    const notesBtn = wrapper.findAll('.tool-button').find((b) => b.text().includes('Catatan'))!
+    await notesBtn.trigger('click')
+    expect(notesBtn.attributes('aria-pressed')).toBe('true')
+
+    // Add notes 4 and 6
+    await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 6,"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').attributes('aria-label')).toContain('catatan 4 6')
+
+    // Toggle Catatan off and enter answer 4 -> clears notes
+    await notesBtn.trigger('click')
+    await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').attributes('aria-label')).toContain('angka 4')
+
+    // Undo restores notes [4, 6]
+    const undoBtn = wrapper.findAll('.tool-button').find((b) => b.text() === 'Urungkan')!
+    const redoBtn = wrapper.findAll('.tool-button').find((b) => b.text() === 'Ulangi')!
+    await undoBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').attributes('aria-label')).toContain('catatan 4 6')
+
+    // Redo restores answer 4
+    await redoBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').attributes('aria-label')).toContain('angka 4')
+  })
+
+  it('confirms hint, marks wrong full board without completing, and completes on exact solution', async () => {
+    const wrapper = await mountClassicView()
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    await flushPromises()
+
+    // Enter wrong digit 9 in cell 2
+    await wrapper.get('[data-cell-index="2"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 9,"]').trigger('click')
+    await flushPromises()
+
+    // Fill cell 3 with wrong digit 4 -> board is full but wrong!
+    await wrapper.get('[data-cell-index="3"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.completion-card').exists()).toBe(false)
+    expect(wrapper.get('[data-cell-index="2"]').classes()).toContain('is-wrong')
+    expect(wrapper.get('[data-cell-index="3"]').classes()).toContain('is-wrong')
+
+    // Erase cell 2 & cell 3, then use Hint twice (with confirmation) to solve
+    await wrapper.get('[data-cell-index="2"]').trigger('click')
+    await wrapper.findAll('.tool-button').find((b) => b.text() === 'Hapus')!.trigger('click')
+    await wrapper.get('[data-cell-index="3"]').trigger('click')
+    await wrapper.findAll('.tool-button').find((b) => b.text() === 'Hapus')!.trigger('click')
+    await flushPromises()
+
+    for (let step = 0; step < 2; step++) {
+      await wrapper.findAll('.tool-button').find((b) => b.text() === 'Petunjuk')!.trigger('click')
+      const dialog = wrapper.findAll('dialog')[0]!.element as HTMLDialogElement
+      dialog.returnValue = 'confirm'
+      await wrapper.findAll('dialog')[0]!.trigger('close')
+      await flushPromises()
+    }
+
+    expect(wrapper.find('.completion-card').exists()).toBe(true)
+    expect(wrapper.get('.hint-counter').text()).toContain('2')
+    expect(recordClassicCompletion).toHaveBeenCalledWith('easy', expect.any(Number), 2)
+    expect(wrapper.get('[data-cell-index="2"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('requires confirmation before replacing an unfinished game and recovers corrupt storage', async () => {
+    vi.mocked(loadActiveGame).mockRejectedValueOnce(
+      new AppIpcError('STORAGE_CORRUPT_DATA', 'Snapshot permainan lokal rusak.', {
+        retryable: false,
+      }),
+    )
+    const wrapper = await mountClassicView()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('Snapshot permainan lokal rusak.')
+    await wrapper.get('.banner-action').trigger('click')
+    await flushPromises()
+    expect(deleteActiveGame).toHaveBeenCalledWith('classic')
+
+    // Start a game, then request new game -> triggers confirm dialog
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    expect(startClassicGame).toHaveBeenCalledTimes(1)
+
+    const restartDialog = wrapper.findAll('dialog')[1]!.element as HTMLDialogElement
+    restartDialog.returnValue = 'confirm'
+    await wrapper.findAll('dialog')[1]!.trigger('close')
+    await flushPromises()
+    expect(startClassicGame).toHaveBeenCalledTimes(2)
+  })
+})
