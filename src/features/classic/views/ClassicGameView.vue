@@ -15,6 +15,7 @@ import { recordGameResult } from '../../timed/api/timedChallenge'
 import { tickCountdown } from '../../timed/api/countdown'
 import { CARD_COLLECTION_ID, markCollectionLevelComplete, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress } from '../../collections/api/cardCollection'
 import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel, type CityCampaignProgress } from '../../cityAdventure/api/cityCampaign'
 import {
   CLASSIC_DIFFICULTY_OPTIONS,
   classicDifficultyLabel,
@@ -49,7 +50,7 @@ const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
 
 function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.value, seed?: string) {
   if (game.isGenerating.value) return
-  const requestedSeed = seed ?? (route.query.collection === CARD_COLLECTION_ID && typeof route.query.seed === 'string' ? route.query.seed : undefined)
+  const requestedSeed = seed ?? game.activeSnapshot.value?.seed ?? (typeof route.query.seed === 'string' ? route.query.seed : undefined)
   if (currentMode.value !== 'classic') {
     pendingRestartMode.value = currentMode.value
     if (game.isUnfinishedGame.value) showRestartConfirm.value = true
@@ -62,7 +63,19 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
     showRestartConfirm.value = true
     return
   }
-    void game.startNewGame(difficulty, requestedSeed)
+    void game.startNewGame(difficulty, requestedSeed, currentContentId(), currentContentItemId(), currentContentLevel())
+}
+
+function currentContentId(): string | undefined {
+  return game.activeSnapshot.value?.contentId ?? (typeof route.query.contentId === 'string' ? route.query.contentId : typeof route.query.collection === 'string' ? route.query.collection : undefined)
+}
+
+function currentContentItemId(): string | undefined {
+  return game.activeSnapshot.value?.contentItemId ?? (typeof route.query.contentItemId === 'string' ? route.query.contentItemId : typeof route.query.collectionLevel === 'string' ? route.query.collectionLevel : undefined)
+}
+
+function currentContentLevel(): number | undefined {
+  return game.activeSnapshot.value?.contentLevel ?? (typeof route.query.contentLevel === 'string' ? Number(route.query.contentLevel) : currentContentItemId() ? Number(currentContentItemId()) : undefined)
 }
 
 function confirmNewGame() {
@@ -76,7 +89,7 @@ function confirmNewGame() {
   const target = pendingDifficulty.value ?? game.selectedDifficulty.value
   showRestartConfirm.value = false
   pendingDifficulty.value = null
-  void game.startNewGame(target, pendingSeed.value)
+  void game.startNewGame(target, pendingSeed.value, currentContentId(), currentContentItemId(), currentContentLevel())
   pendingSeed.value = undefined
 }
 
@@ -183,14 +196,15 @@ onMounted(async () => {
       pendingSeed.value = querySeed
       if (game.isUnfinishedGame.value) showRestartConfirm.value = true
       else {
-        const collection = route.query.collection
-        const collectionLevel = route.query.collectionLevel
+        const contentId = currentContentId()
+        const contentItemId = currentContentItemId()
+        const contentLevel = currentContentLevel()
         const seed = typeof route.query.seed === 'string' ? route.query.seed : undefined
-        const query = typeof collection === 'string' && typeof collectionLevel === 'string'
-          ? { collection, collectionLevel, ...(seed ? { seed } : {}) }
+        const query = contentId && contentItemId && contentLevel
+          ? { contentId, contentItemId, contentLevel: String(contentLevel), ...(seed ? { seed } : {}) }
           : {}
         await router.replace({ path: '/classic', query })
-        await game.startNewGame(validOption.value, querySeed)
+        await game.startNewGame(validOption.value, querySeed, contentId, contentItemId, contentLevel)
         pendingDifficulty.value = null
         pendingSeed.value = undefined
       }
@@ -199,14 +213,18 @@ onMounted(async () => {
 })
 
 watch(() => game.completed.value, async (completed) => {
-  const collectionId = route.query.collection
-  const levelId = Number(route.query.collectionLevel)
   const snapshot = game.activeSnapshot.value
-  if (!completed || collectionId !== CARD_COLLECTION_ID || !Number.isInteger(levelId) || !snapshot || snapshot.abandoned || snapshot.timedOut) return
+  const levelId = snapshot?.contentLevel
+  if (!completed || !snapshot || typeof levelId !== 'number' || !Number.isInteger(levelId) || snapshot.abandoned || snapshot.timedOut) return
   try {
-    const current = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
-    const updated = markCollectionLevelComplete(current, levelId)
-    await saveContentProgress(CARD_COLLECTION_ID, updated)
+    if (snapshot.contentId === CARD_COLLECTION_ID) {
+      const current = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
+      await saveContentProgress(CARD_COLLECTION_ID, markCollectionLevelComplete(current, levelId))
+    } else if (snapshot.contentId === CITY_CAMPAIGN_PROGRESS_ID && snapshot.contentItemId) {
+      const current = await loadContentProgress<CityCampaignProgress | null>(CITY_CAMPAIGN_PROGRESS_ID, null)
+      if (!current) return
+      await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel(current, snapshot.contentItemId, levelId))
+    }
   } catch (cause) {
     game.storageWarning.value = toAppIpcError(cause, 'Progres Koleksi Kartu gagal disimpan.').message
   }

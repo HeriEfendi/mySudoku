@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
-import { CARD_COLLECTION_ID, CARD_COLLECTION_LEVELS, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress } from '../api/cardCollection'
+import { CARD_COLLECTION_ID, CARD_COLLECTION_LEVELS, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress, validateCardCollectionPackage } from '../api/cardCollection'
 import { loadContentProgress } from '../api/contentProgress'
 
 const router = useRouter()
@@ -14,6 +14,10 @@ const completeCount = computed(() => progress.value.completedLevels.length)
 const unlocked = computed(() => CARD_COLLECTION_LEVELS.every((level) => progress.value.completedLevels.includes(level.id)))
 
 onMounted(async () => {
+  if (!validateCardCollectionPackage(CARD_COLLECTION_LEVELS)) {
+    error.value = 'Paket Koleksi Kartu rusak atau versinya tidak didukung.'
+    return
+  }
   if (!isTauri()) return
   try {
     const stored = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)

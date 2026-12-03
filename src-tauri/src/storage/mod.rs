@@ -852,6 +852,22 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
             ));
         }
     }
+    match (
+        &snapshot.content_id,
+        &snapshot.content_item_id,
+        snapshot.content_level,
+    ) {
+        (None, None, None) => {}
+        (Some(content_id), Some(item_id), Some(level)) if level > 0 => {
+            validate_content_id(content_id)?;
+            validate_content_id(item_id)?;
+        }
+        _ => {
+            return Err(StoreError::InvalidSnapshot(
+                "content progress metadata must be complete",
+            ));
+        }
+    }
 
     if !solution.is_complete_solution() {
         return Err(StoreError::InvalidSnapshot("solution must fill all cells"));

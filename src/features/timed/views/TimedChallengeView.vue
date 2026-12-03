@@ -29,6 +29,7 @@ async function start() {
       highestTechnique: generated.highestTechnique, dailyDate: null, timeLimitSeconds: limit,
       remainingSeconds: limit, timedOut: false, puzzle: generated.puzzle, solution: generated.solution,
       killerCages: [],
+      contentId: null, contentItemId: null, contentLevel: null,
       entries: generated.puzzle, notes: Array.from({ length: 81 }, () => []), elapsedSeconds: 0,
       hintsUsed: 0, completed: false, abandoned: false, undoStack: [], redoStack: [],
     }

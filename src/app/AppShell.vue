@@ -32,6 +32,7 @@ withDefaults(
           <RouterLink to="/timed" class="nav-link" active-class="is-active">Waktu</RouterLink>
           <RouterLink to="/killer" class="nav-link" active-class="is-active">Killer</RouterLink>
           <RouterLink to="/collections" class="nav-link" active-class="is-active">Koleksi</RouterLink>
+          <RouterLink to="/cities" class="nav-link" active-class="is-active">Kota</RouterLink>
           <RouterLink to="/settings" class="nav-link" active-class="is-active">Pengaturan</RouterLink>
         </nav>
 

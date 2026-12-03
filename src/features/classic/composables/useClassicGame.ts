@@ -222,7 +222,13 @@ export function useClassicGame() {
     }
   }
 
-  async function startNewGame(difficulty: ClassicDifficulty = selectedDifficulty.value, seed?: string): Promise<void> {
+  async function startNewGame(
+    difficulty: ClassicDifficulty = selectedDifficulty.value,
+    seed?: string,
+    contentId?: string,
+    contentItemId?: string,
+    contentLevel?: number,
+  ): Promise<void> {
     errorMessage.value = ''
     statusMessage.value = ''
     storageWarning.value = ''
@@ -253,6 +259,9 @@ export function useClassicGame() {
         remainingSeconds: null,
         timedOut: false,
         killerCages: [],
+        contentId: contentId ?? null,
+        contentItemId: contentItemId ?? null,
+        contentLevel: contentLevel ?? null,
         puzzle: [...generated.puzzle],
         solution: [...generated.solution],
         entries: [...generated.puzzle],

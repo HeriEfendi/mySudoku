@@ -18,6 +18,13 @@ export const CARD_COLLECTION_LEVELS: ReadonlyArray<{ id: number; title: string; 
 export interface CardCollectionProgress { completedLevels: number[] }
 export const EMPTY_CARD_COLLECTION_PROGRESS: CardCollectionProgress = { completedLevels: [] }
 
+export function validateCardCollectionPackage(levels: ReadonlyArray<{ id: number; title: string; difficulty: string }>): boolean {
+  return levels.length === 10 && new Set(levels.map((level) => level.id)).size === 10 && levels.every((level) =>
+    Number.isInteger(level.id) && level.id >= 1 && level.id <= 10 && level.title.trim().length > 0 &&
+    ['easy', 'medium', 'hard', 'expert', 'master', 'extreme'].includes(level.difficulty),
+  )
+}
+
 export function markCollectionLevelComplete(progress: CardCollectionProgress, levelId: number): CardCollectionProgress {
   if (!CARD_COLLECTION_LEVELS.some((level) => level.id === levelId)) return progress
   return { completedLevels: [...new Set([...progress.completedLevels, levelId])].sort((a, b) => a - b) }

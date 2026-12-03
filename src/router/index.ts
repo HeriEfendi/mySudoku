@@ -7,6 +7,7 @@ import DailyChallengeView from '../features/daily/views/DailyChallengeView.vue'
 import TimedChallengeView from '../features/timed/views/TimedChallengeView.vue'
 import KillerGameView from '../features/killer/views/KillerGameView.vue'
 import CardCollectionView from '../features/collections/views/CardCollectionView.vue'
+import CityAdventureView from '../features/cityAdventure/views/CityAdventureView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -30,6 +31,7 @@ const router = createRouter({
     { path: '/timed', name: 'timed', component: TimedChallengeView },
     { path: '/killer', name: 'killer', component: KillerGameView },
     { path: '/collections', name: 'collections', component: CardCollectionView },
+    { path: '/cities', name: 'cities', component: CityAdventureView },
     {
       path: '/lab',
       name: 'generator-lab',

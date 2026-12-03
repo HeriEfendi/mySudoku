@@ -41,7 +41,7 @@ const upcomingModes = [
   { title: 'Daily Challenge', stage: 'Tahap 2', desc: 'Satu puzzle harian deterministik & arsip tanggal.' },
   { title: 'Tantangan Waktu', stage: 'Tahap 2', desc: 'Hitung mundur 5, 10, atau 15 menit.' },
   { title: 'Killer Sudoku', stage: 'Tahap 3', desc: 'Papan 9×9 dengan kandang target jumlah.' },
-  { title: 'Koleksi, Cerita & Turnamen', stage: 'Tahap 4', desc: 'Set kartu, bab cerita, dan 3 ronde turnamen lokal.' },
+  { title: 'Koleksi, Petualangan Kota & Turnamen', stage: 'Tahap 4', desc: 'Kartu puzzle, 50 kota × 50 level, dan tiga ronde turnamen lokal.' },
 ]
 
 async function refreshHome() {
@@ -198,6 +198,7 @@ onMounted(() => {
         <RouterLink class="secondary-button" to="/timed">Tantangan Waktu</RouterLink>
         <RouterLink class="secondary-button" to="/killer">Main Killer Sudoku</RouterLink>
         <RouterLink class="secondary-button" to="/collections">Buka Koleksi Kartu</RouterLink>
+        <RouterLink class="secondary-button" to="/cities">Petualangan Kota</RouterLink>
       </div>
     </section>
 

@@ -49,6 +49,7 @@ async function createGame() {
     const snapshot: ActiveGameSnapshot = {
       schemaVersion: 3, mode: 'killer', puzzleId: generated.fingerprint, seed: generated.seed,
       generatorVersion: generated.generatorVersion, fingerprint: generated.fingerprint,
+      contentId: null, contentItemId: null, contentLevel: null,
       difficulty: generated.difficulty, difficultyRating: generated.difficultyRating,
       highestTechnique: generated.highestTechnique, dailyDate: null, timeLimitSeconds: null,
       remainingSeconds: null, timedOut: false, killerCages: generated.cages,
