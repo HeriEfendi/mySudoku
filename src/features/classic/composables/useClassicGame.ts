@@ -222,7 +222,7 @@ export function useClassicGame() {
     }
   }
 
-  async function startNewGame(difficulty: ClassicDifficulty = selectedDifficulty.value): Promise<void> {
+  async function startNewGame(difficulty: ClassicDifficulty = selectedDifficulty.value, seed?: string): Promise<void> {
     errorMessage.value = ''
     statusMessage.value = ''
     storageWarning.value = ''
@@ -236,6 +236,7 @@ export function useClassicGame() {
         difficulty,
         CLASSIC_DEFAULT_MAX_ATTEMPTS,
         requestId,
+        seed,
       )
       const snapshot: ActiveGameSnapshot = {
         schemaVersion: SNAPSHOT_SCHEMA_VERSION,

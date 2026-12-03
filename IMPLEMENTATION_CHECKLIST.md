@@ -157,11 +157,14 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 - [ ] Buat ilustrasi dan teks orisinal; hadiahkan kartu saat seluruh set selesai.
 - [ ] Simpan progres unlock secara lokal dan tampilkan progres pada layar koleksi.
 
-### Petualangan Cerita
+### Petualangan Kota
 
-- [ ] Bundel sedikitnya satu cerita dengan minimal 3 bab dan minimal 3 puzzle per bab.
-- [ ] Buka bab secara berurutan setelah bab sebelumnya selesai.
-- [ ] Buat seluruh cerita, judul, ilustrasi, dan teks secara orisinal; simpan progres lokal.
+- [ ] Tetapkan dan dokumentasikan daftar 50 kota terkenal yang akan menjadi story; pastikan cakupan geografis beragam dan nama/urutan dikurasi secara lokal.
+- [ ] Bundel offline semua 50 story, masing-masing dengan tepat 50 puzzle Classic (2.500 level total); seed lokal mengacak urutan kota dan puzzle sekali per instalasi, lalu urutan tersimpan stabil setelah restart.
+- [ ] Buat satu ilustrasi 2D orisinal per kota yang menampilkan landmark ikonik (contoh Jakarta–Monas); gambar tersedia offline dan dibagi menjadi 50 keping tertutup.
+- [ ] Buka satu keping gambar untuk setiap level yang selesai; level 50 menyelesaikan kota, membuka achievement kota, dan membuka kota berikutnya sesuai urutan acak yang tersimpan.
+- [ ] Simpan seed/manifest pengacakan, progres level, keping gambar, achievement, dan kota aktif di perangkat; uji pemulihan setelah restart dan penghapusan data menghasilkan assignment baru.
+- [ ] Buat seluruh ilustrasi, nama/teks story, dan achievement secara orisinal; jangan menyalin materi Sudoku.com.
 
 ### Turnamen Lokal
 
@@ -192,7 +195,7 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 - [ ] **Mode dan generator:** Classic enam level dan Killer empat level; generasi on-demand, valid, solusi unik, rating sesuai solver, seed dapat direproduksi, dan tidak ada penurunan level diam-diam.
 - [ ] **Daily dan timer:** tanggal/versi sama menghasilkan puzzle sama; arsip stabil; countdown berakhir dan tersimpan; perilaku timer sesuai platform.
-- [ ] **Konten lokal:** Koleksi, Cerita, dan Turnamen tersedia offline; progres tersimpan; materi orisinal; aturan medali terdokumentasi.
+- [ ] **Konten lokal:** Koleksi, Petualangan Kota (50 × 50 level), dan Turnamen tersedia offline; pengacakan lokal stabil; progres/keping/achievement tersimpan; materi orisinal; aturan medali terdokumentasi.
 - [ ] **Interaksi:** angka awal terkunci; sorotan sel/angka benar; catatan, konflik, undo/redo, hints, dan validasi penyelesaian mengikuti PRD.
 - [ ] **Persistensi:** restart memulihkan permainan, timer, statistik, konten, dan tema; kerusakan data/schema serta kegagalan simpan ditangani jelas.
 - [ ] **Aksesibilitas/responsif:** Android lebar 320 px tanpa scroll horizontal pada alur inti; input sentuh dan keyboard/mouse; fokus terlihat; status tidak hanya dibedakan oleh warna.
@@ -211,6 +214,8 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 - [ ] Benchmark Android, target p50/p95 lintas perangkat, dan batas produksi final: **terblokir sampai Android NDK dan perangkat tersedia**.
 - [ ] Rumus skor dan batas medali Turnamen: **harus ditetapkan sebelum Tahap 4**.
 - [ ] Versi OS minimum, toolchain, format installer tiap platform: **ditetapkan sebelum rilis Tahap 5**.
+- [ ] Daftar 50 kota Petualangan Kota, 2.500 puzzle, ilustrasi landmark, urutan seed dan bentuk achievement: **dikurasi/divalidasi sebelum implementasi konten Tahap 4**.
+- [x] Keputusan produk `2026-12-03`: Petualangan Kota berisi 50 kota × 50 level; semua konten offline dibundel, urutan kota dan puzzle diacak sekali per instalasi lalu disimpan lokal, satu level membuka satu dari 50 keping ilustrasi landmark, dan penyelesaian kota memberi achievement serta membuka kota berikutnya.
 - [ ] Keputusan/risiko tambahan: `2026-12-03` — Tahap 1 (MVP Classic) dikerjakan atas persetujuan pengguna sebelum benchmark Android Tahap 0 tertutup karena Android NDK/target/perangkat belum tersedia. Dampak: gerbang benchmark Android Tahap 0 dan smoke test perangkat Android Tahap 1 harus diselesaikan setelah toolchain Android siap.
 
 ## Serah-terima konteks antar sesi AI
@@ -237,6 +242,7 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
 - **Pekerjaan Tahap 3 sesi ini:** menambahkan playable Killer di `/killer`, 4 tingkat kesulitan, UI kandang putus-putus/target, konflik Sudoku dan kandang, penyimpanan snapshot dengan cage metadata dan validasi solver Killer unik, statistik Killer, serta deduplikasi fingerprint per mode/kesulitan dengan retry seed terbatas. DTO snapshot typed diperbarui dan kompatibel baca dengan snapshot lama melalui serde default.
 - **Perbaikan visual Killer sesi ini:** batas kandang kini digambar sebagai garis putus-putus overlay yang inset dari tepi sel, sehingga tidak bertumpuk dengan garis kotak 3×3 yang tebal. Tes SudokuBoard menegaskan edge kandang dan edge kotak tetap terpisah.
 - **Penyempurnaan sambungan garis:** setelah umpan balik visual, mengganti garis per-sel menjadi satu SVG overlay papan dengan segmen batas kandang collinear yang digabung. Segmen pada garis kotak 3×3 tidak digambar ganda; garis kandang berakhir tepat di garis kotak, tanpa celah antar-sel atau garis yang menebal. Tes memeriksa penggabungan segmen dan pemisahan dari garis kotak.
+- **Keputusan Tahap 4 sesi ini:** PRD dan checklist diperbarui dari cerita 3 bab menjadi Petualangan Kota 50 × 50 level; keputusan mencakup seed/order acak per instalasi, progres gambar per keping dan achievement lokal. Daftar kota, puzzle, karya ilustrasi dan format achievement masih harus dikurasi sebelum implementasi Tahap 4.
 - **Perbaikan visibilitas overlay:** path SVG ternyata tidak terlihat karena `vector-effect: non-scaling-stroke` dipasangkan dengan lebar `0.025px`; diganti menjadi stroke 1.5px dan dash 5px/4px agar skalanya tetap jelas pada papan.
 - **Penyetelan jarak dari tepi sel:** garis utama SVG diberi offset sekitar 7% ukuran sel; hanya dibuat connector pendek ketika run mencapai garis kotak 3×3. Run dipecah pada garis kotak agar garis kandang tidak mengikuti tepi sel sepanjang jalur.
 - **Tekukan ujung kandang:** endpoint segmen yang tidak bertemu garis kotak kini diberi cap berbentuk L pendek 90°; endpoint di garis kotak tetap memakai connector ke tepi. Unit test memeriksa geometri path L.

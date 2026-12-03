@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { toAppIpcError } from '../../../shared/api/ipcError'
 import ActionToolbar from '../../../shared/ui/ActionToolbar.vue'
 import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
 import GameResultDialog from '../../../shared/ui/GameResultDialog.vue'
@@ -12,6 +13,8 @@ import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import { recordGameResult } from '../../timed/api/timedChallenge'
 import { tickCountdown } from '../../timed/api/countdown'
+import { CARD_COLLECTION_ID, markCollectionLevelComplete, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress } from '../../collections/api/cardCollection'
+import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
 import {
   CLASSIC_DIFFICULTY_OPTIONS,
   classicDifficultyLabel,
@@ -28,6 +31,7 @@ const showRestartConfirm = ref(false)
 const showSurrenderConfirm = ref(false)
 const pendingDifficulty = ref<ClassicDifficulty | null>(null)
 const pendingRestartMode = ref<string | null>(null)
+const pendingSeed = ref<string | undefined>()
 const countdownSeconds = ref<number | null>(null)
 let countdownHandle: ReturnType<typeof setInterval> | null = null
 
@@ -43,8 +47,9 @@ const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
   return 'surrender'
 })
 
-function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.value) {
+function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.value, seed?: string) {
   if (game.isGenerating.value) return
+  const requestedSeed = seed ?? (route.query.collection === CARD_COLLECTION_ID && typeof route.query.seed === 'string' ? route.query.seed : undefined)
   if (currentMode.value !== 'classic') {
     pendingRestartMode.value = currentMode.value
     if (game.isUnfinishedGame.value) showRestartConfirm.value = true
@@ -53,10 +58,11 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
   }
   if (game.isUnfinishedGame.value) {
     pendingDifficulty.value = difficulty
+    pendingSeed.value = requestedSeed
     showRestartConfirm.value = true
     return
   }
-  void game.startNewGame(difficulty)
+    void game.startNewGame(difficulty, requestedSeed)
 }
 
 function confirmNewGame() {
@@ -70,13 +76,15 @@ function confirmNewGame() {
   const target = pendingDifficulty.value ?? game.selectedDifficulty.value
   showRestartConfirm.value = false
   pendingDifficulty.value = null
-  void game.startNewGame(target)
+  void game.startNewGame(target, pendingSeed.value)
+  pendingSeed.value = undefined
 }
 
 function cancelNewGame() {
   showRestartConfirm.value = false
   pendingDifficulty.value = null
   pendingRestartMode.value = null
+  pendingSeed.value = undefined
 }
 
 function confirmSurrender() {
@@ -165,16 +173,44 @@ onMounted(async () => {
   }
 
   const queryDifficulty = route.query.difficulty
+  const querySeed = typeof route.query.seed === 'string' ? route.query.seed : undefined
   const autoStart = route.query.start === '1'
   const validOption = CLASSIC_DIFFICULTY_OPTIONS.find((item) => item.value === queryDifficulty)
   if (validOption) {
     game.selectedDifficulty.value = validOption.value
-    if (autoStart && !game.hasActiveGame.value && !game.errorMessage.value) {
-      await router.replace({ path: '/classic' })
-      await game.startNewGame(validOption.value)
+    if (autoStart && !game.errorMessage.value) {
+      pendingDifficulty.value = validOption.value
+      pendingSeed.value = querySeed
+      if (game.isUnfinishedGame.value) showRestartConfirm.value = true
+      else {
+        const collection = route.query.collection
+        const collectionLevel = route.query.collectionLevel
+        const seed = typeof route.query.seed === 'string' ? route.query.seed : undefined
+        const query = typeof collection === 'string' && typeof collectionLevel === 'string'
+          ? { collection, collectionLevel, ...(seed ? { seed } : {}) }
+          : {}
+        await router.replace({ path: '/classic', query })
+        await game.startNewGame(validOption.value, querySeed)
+        pendingDifficulty.value = null
+        pendingSeed.value = undefined
+      }
     }
   }
 })
+
+watch(() => game.completed.value, async (completed) => {
+  const collectionId = route.query.collection
+  const levelId = Number(route.query.collectionLevel)
+  const snapshot = game.activeSnapshot.value
+  if (!completed || collectionId !== CARD_COLLECTION_ID || !Number.isInteger(levelId) || !snapshot || snapshot.abandoned || snapshot.timedOut) return
+  try {
+    const current = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
+    const updated = markCollectionLevelComplete(current, levelId)
+    await saveContentProgress(CARD_COLLECTION_ID, updated)
+  } catch (cause) {
+    game.storageWarning.value = toAppIpcError(cause, 'Progres Koleksi Kartu gagal disimpan.').message
+  }
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   if (countdownHandle !== null) clearInterval(countdownHandle)

@@ -119,7 +119,7 @@ describe('ClassicGameView', () => {
     await wrapper.get('.side-panel .primary-button').trigger('click')
     await flushPromises()
 
-    expect(startClassicGame).toHaveBeenCalledWith('easy', 1000, expect.any(String))
+    expect(startClassicGame).toHaveBeenCalledWith('easy', 1000, expect.any(String), undefined)
 
     // Selecting locked cell 0 and clicking digit 9 only highlights 9 without overwriting cell 0
     await wrapper.get('[data-cell-index="0"]').trigger('click')

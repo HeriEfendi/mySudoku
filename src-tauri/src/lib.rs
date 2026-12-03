@@ -41,7 +41,9 @@ pub fn run() {
             commands::storage::get_theme_preference,
             commands::storage::set_theme_preference,
             commands::storage::record_game_result,
-            commands::storage::load_game_stats
+            commands::storage::load_game_stats,
+            commands::storage::load_content_progress,
+            commands::storage::save_content_progress
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

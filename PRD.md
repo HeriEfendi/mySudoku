@@ -52,9 +52,9 @@ Keputusan berikut mengikat implementasi MVP:
    - **Daily Challenge:** satu puzzle Classic deterministik per tanggal perangkat, kalender arsip untuk tanggal sejak tanggal rilis pertama hingga hari ini, status selesai, dan rekor rangkaian hari.
    - **Tantangan Waktu:** puzzle Classic dengan pilihan enam tingkat kesulitan dan hitung mundur 5, 10, atau 15 menit; waktu habis mengakhiri percobaan dan menyimpan hasil lokal.
    - **Koleksi Kartu:** koleksi lokal berisi set puzzle bertema dan kartu ilustrasi orisinal yang didapat saat puzzle set diselesaikan.
-   - **Petualangan Cerita:** puzzle Classic dalam bab berurutan; bab berikutnya terbuka setelah bab saat ini selesai.
+   - **Petualangan Kota:** 50 story lokal berdasarkan 50 kota terkenal di dunia. Setiap kota memiliki tepat 50 level puzzle Classic; story kota berikutnya terbuka setelah 50 level kota saat ini selesai. Semua story, puzzle, dan ilustrasi tersedia offline sejak awal. Urutan 50 kota dan urutan puzzle di tiap kota diacak sekali per instalasi menggunakan seed lokal yang disimpan, sehingga stabil setelah aplikasi dimulai ulang dan kombinasi dapat berbeda antarinstalasi. Setiap level yang selesai membuka satu dari 50 keping penutup pada ilustrasi kota; menyelesaikan kota membuka achievement lokal untuk kota tersebut.
    - **Turnamen Lokal:** rangkaian tiga puzzle Classic yang dimainkan berurutan; hasil dan medali disimpan lokal, tanpa kompetisi online.
-7. Koleksi Kartu dan Petualangan Cerita adalah interpretasi produk orisinal atas jenis koleksi yang terlihat pada menu Sudoku.com. Jangan menggunakan nama merek, cerita, ilustrasi, atau materi milik Sudoku.com.
+7. Koleksi Kartu dan Petualangan Kota adalah fitur produk orisinal. Untuk Petualangan Kota, buat satu ilustrasi 2D orisinal per kota yang menampilkan suasana kota dan landmark ikoniknya (contoh: Jakarta dengan Monas); satu ilustrasi dibundel offline per story dan ditutup overlay 50 keping yang terungkap satu per level. Jangan menggunakan nama merek, cerita, ilustrasi, atau materi milik Sudoku.com.
 8. Tingkat kesulitan Killer yang ditampilkan pada Sudoku.com adalah empat tingkat; tingkat Classic menampilkan enam. Jumlah dan label lokal harus mengikuti daftar pada butir 6.
 9. Classic mengikuti aturan satu angka 1–9 tanpa pengulangan pada setiap baris, kolom, dan kotak 3×3. Generator hanya boleh mengeluarkan puzzle dengan tepat satu solusi; solusi tidak ditampilkan kecuali melalui petunjuk satu sel atau setelah permainan selesai.
 10. Satu permainan aktif per mode/jenis tantangan disimpan lokal. Memulai ulang atau mengganti puzzle yang belum selesai meminta konfirmasi.
@@ -69,7 +69,8 @@ Keputusan berikut mengikat implementasi MVP:
 19. Selalu di atas pada Linux bergantung pada window manager/compositor. Jika permintaan tidak didukung atau gagal, tampilkan status yang jujur dan biarkan aplikasi tetap dapat dipakai; jangan menyatakan toggle aktif bila jendela tidak bisa dipin.
 20. Generator Classic dan Killer berjalan sepenuhnya offline. Puzzle acak memakai seed dari sumber random perangkat dan seed disimpan agar sesi dapat dipulihkan; Daily memakai seed deterministik dari tanggal dan versi generator.
 21. Tingkat kesulitan ditentukan oleh solver logika dan teknik yang dibutuhkan, bukan hanya jumlah angka awal. Bila generator tidak bisa menghasilkan tingkat yang diminta dalam batas percobaan/waktu yang ditetapkan, tampilkan kegagalan dan pilihan coba lagi; jangan diam-diam menurunkan kesulitan.
-22. Koleksi Kartu dan Petualangan Cerita boleh memakai puzzle kurasi agar urutan cerita dan hadiah tetap konsisten. Mode Classic, Killer, Daily, Tantangan Waktu, dan Turnamen tidak dibatasi oleh paket puzzle statis.
+22. Koleksi Kartu, Petualangan Kota, dan Turnamen boleh memakai puzzle kurasi. Petualangan Kota membundel 2.500 puzzle Classic (50 kota × 50 level) beserta seed/manifest pengacakan lokal; pengacakan hanya mengubah urutan kota dan puzzle, bukan konten yang tersedia atau aturan level. Seed dan hasil urutan disimpan agar progres/achievement stabil setelah restart. Mode Classic, Killer, Daily, dan Tantangan Waktu tidak dibatasi oleh paket puzzle statis.
+23. Karena aplikasi tidak memakai akun, identitas pengacakan dan achievement Petualangan Kota bersifat lokal per instalasi/perangkat. Menghapus data lokal dapat menghasilkan seed dan urutan baru; aplikasi tidak menjanjikan keunikan kombinasi secara matematis.
 
 ## 5. Alur pengguna utama
 
@@ -184,7 +185,7 @@ Keputusan berikut mengikat implementasi MVP:
 
 - Simpan keadaan permainan aktif secara otomatis setelah setiap perubahan permainan.
 - Simpan minimal: versi skema, mode, ID puzzle, seed, versi algoritma generator, tanggal harian jika ada, tingkat kesulitan/rating, puzzle dan solusi snapshot, kandang Killer, jawaban, catatan, timer, jumlah petunjuk, status selesai, serta riwayat undo/redo yang diperlukan.
-- Simpan statistik, tanggal penyelesaian harian, koleksi yang dibuka, bab cerita, dan preferensi tema secara lokal di perangkat.
+- Simpan statistik, tanggal penyelesaian harian, koleksi yang dibuka, seed dan urutan Petualangan Kota, level/keping gambar yang terbuka per kota, achievement kota, dan preferensi tema secara lokal di perangkat.
 - Simpan fingerprint 1.000 puzzle terakhir per mode/kesulitan untuk deduplikasi lokal; hapus entri tertua setelah batas tercapai.
 - Gunakan basis data SQLite lokal pada direktori data privat aplikasi; perubahan progres dan statistik harus ditulis secara konsisten serta memiliki versi migrasi skema.
 - Data tidak dikirim ke server dan tetap tersedia setelah aplikasi ditutup atau perangkat dimulai ulang.
@@ -227,18 +228,20 @@ Keputusan berikut mengikat implementasi MVP:
 - Perubahan algoritma menaikkan `generatorVersion`; seed dan versi lama harus tetap bisa mereproduksi Daily Challenge dan sesi tersimpan, atau simpan snapshot lengkap puzzle tersebut.
 - Angka jumlah petunjuk awal bukan satu-satunya penentu kesulitan. Generator wajib memverifikasi solusi unik dan klasifikasi sebelum puzzle dimainkan.
 
-### FR-14 — Koleksi Kartu, Petualangan Cerita, dan Turnamen Lokal
+### FR-14 — Koleksi Kartu, Petualangan Kota, dan Turnamen Lokal
 
-- Sediakan minimal satu paket Koleksi Kartu dan satu Petualangan Cerita yang sepenuhnya dibundel.
+- Sediakan minimal satu paket Koleksi Kartu dan 50 story Petualangan Kota yang sepenuhnya dibundel offline.
 - Koleksi Kartu memiliki sedikitnya 10 puzzle dan memberi satu ilustrasi orisinal saat seluruh set selesai.
-- Petualangan Cerita memiliki sedikitnya 3 bab dengan minimal 3 puzzle per bab; bab terbuka berurutan setelah penyelesaian.
+- Petualangan Kota memiliki 50 kota terkenal; setiap kota memiliki tepat 50 puzzle Classic. Urutan kota dan urutan puzzle per kota diacak sekali per instalasi dari seed lokal dan disimpan agar tetap sama setelah restart.
+- Setiap kota memiliki satu ilustrasi 2D orisinal yang menampilkan landmark ikonik. Gambar ditutup 50 keping; setiap level yang selesai membuka satu keping, dan level ke-50 membuka seluruh gambar serta achievement kota. Story berikutnya terbuka sesuai urutan kota tersimpan.
+- Seluruh 2.500 puzzle, ilustrasi, manifest, dan metadata achievement dibundel; tidak diperlukan jaringan untuk membuka atau memainkan konten.
 - Turnamen Lokal memiliki tiga puzzle Classic per turnamen, menghitung hasil dari penyelesaian, waktu, dan petunjuk; medali ditentukan secara lokal dengan batas skor yang tetap dan terdokumentasi.
 - Setiap turnamen membuat tiga puzzle Classic dengan seed turnamen yang tersimpan sehingga rangkaian tersebut dapat dipulihkan.
-- Semua ilustrasi, cerita, judul, dan aturan skor dibuat orisinal; jangan menyalin materi Sudoku.com.
+- Semua ilustrasi, judul, teks, achievement, dan aturan skor dibuat orisinal; jangan menyalin materi Sudoku.com.
 
 ### FR-15 — Statistik dan tema
 
-- Statistik lokal minimal mencakup jumlah permainan selesai per mode/kesulitan, waktu terbaik, total waktu bermain, jumlah petunjuk, serta tanggal dan rangkaian Daily Challenge.
+- Statistik lokal minimal mencakup jumlah permainan selesai per mode/kesulitan, waktu terbaik, total waktu bermain, jumlah petunjuk, tanggal dan rangkaian Daily Challenge, serta level dan achievement Petualangan Kota.
 - Statistik tidak mencakup data pengguna lain atau papan peringkat.
 - Pengguna dapat memilih tema Terang, Gelap, atau Ikuti Sistem; pilihan tersimpan lokal.
 - Perubahan tema tidak mengubah keadaan permainan atau kontras/aksesibilitas kontrol.
@@ -257,10 +260,10 @@ Keputusan berikut mengikat implementasi MVP:
 
 - Gunakan bahasa Indonesia untuk seluruh teks antarmuka MVP, termasuk pesan error, dialog, kalender, dan statistik.
 - Buat tampilan asli dengan gaya minimalis; gunakan susunan papan dan kontrol yang beradaptasi pada Android portrait/landscape serta jendela desktop. Jangan meniru screenshot atau layout Sudoku.com.
-- Beranda menampilkan tombol lanjutkan permainan, pintasan mode Classic/Killer/Daily/Tantangan Waktu, akses Koleksi Kartu/Petualangan Cerita/Turnamen, serta pintasan statistik dan pengaturan.
+- Beranda menampilkan tombol lanjutkan permainan, pintasan mode Classic/Killer/Daily/Tantangan Waktu, akses Koleksi Kartu/Petualangan Kota/Turnamen, serta pintasan statistik dan pengaturan.
 - Layar permainan menampilkan mode/kesulitan, timer atau hitung mundur yang relevan, papan, status konflik, dan kontrol Catatan, Undo, Redo, Hapus, Petunjuk, serta keypad angka. Susun kontrol agar papan tetap nyaman digunakan di layar ponsel.
 - Pada desktop, tampilkan kontrol jendela native/terlihat untuk layar penuh dan Selalu di atas. Tata letak harus tetap berguna saat diperkecil ke ukuran minimum dan tidak meniru chrome atau susunan visual produk referensi.
-- Layar Daily menyediakan kalender arsip dan rentang tanggal yang tersedia. Layar koleksi/cerita menampilkan progres buka-kunci tanpa memakai tata letak, ilustrasi, atau teks milik produk referensi.
+- Layar Daily menyediakan kalender arsip dan rentang tanggal yang tersedia. Layar Petualangan Kota menampilkan daftar 50 kota dalam urutan acak tersimpan, progres 0–50 level, keping ilustrasi yang sudah terbuka, dan achievement kota; layar Koleksi Kartu juga menunjukkan progres unlock. Jangan memakai tata letak, ilustrasi, atau teks milik produk referensi.
 - Pada Android, papan tetap menjadi fokus utama, kontrol sentuh memiliki area memadai, dan tidak ada gulir horizontal pada lebar 320 px ke atas.
 - Pada Windows, Linux, dan macOS, semua kontrol inti dapat dioperasikan dengan mouse dan keyboard serta memiliki indikator fokus terlihat.
 - Sel papan harus mempunyai nama aksesibel yang menjelaskan baris, kolom, isi atau keadaan kosong, dan apakah sel terkunci.
@@ -317,7 +320,7 @@ Validasi setiap puzzle yang dihasilkan maupun dikurasi:
 
 ### Paket konten lokal
 
-- Paket menyimpan ID/versi, konten Koleksi Kartu dan Petualangan Cerita yang dikurasi, ilustrasi orisinal, cerita, dan aturan skor turnamen.
+- Paket menyimpan ID/versi, konten Koleksi Kartu, 50 story Petualangan Kota dan 2.500 level puzzle, manifest seed/pengacakan, ilustrasi kota orisinal, metadata keping/achievement, dan aturan skor turnamen.
 - Aplikasi harus memeriksa versi dan integritas paket sebelum menampilkan konten; paket rusak menghasilkan pesan pemulihan yang jelas.
 - Paket konten tidak menjadi batas jumlah puzzle untuk Classic, Killer, Daily Challenge, Tantangan Waktu, atau Turnamen.
 
@@ -329,7 +332,7 @@ Validasi setiap puzzle yang dihasilkan maupun dikurasi:
 4. Daily Challenge menghasilkan puzzle deterministik untuk tanggal hari ini; kalender dapat meregenerasi tanggal lampau sejak tanggal rilis tanpa paket harian statis.
 5. Mengulangi generasi untuk tanggal dan versi algoritma yang sama menghasilkan puzzle yang sama; pembaruan algoritma tidak mengubah puzzle arsip yang telah ditetapkan.
 6. Tantangan Waktu menerima 5, 10, atau 15 menit; ketika hitung mundur habis, permainan berhenti dan hasil lokal tersimpan.
-7. Koleksi Kartu, Petualangan Cerita, dan Turnamen Lokal tersedia dari beranda, berjalan offline, dan menyimpan progresnya.
+7. Koleksi Kartu, Petualangan Kota, dan Turnamen Lokal tersedia dari beranda, berjalan offline, dan menyimpan progresnya. Petualangan Kota memiliki 50 kota × 50 level; urutan kota dan puzzle acak tersimpan per instalasi; tiap level mengungkap satu keping ilustrasi dan menyelesaikan kota memberi achievement.
 8. Sel angka awal tidak dapat diubah; sel kosong menerima angka 1–9 melalui sentuhan pada Android atau mouse/keyboard pada desktop.
 9. Memilih sel berisi angka menandai semua angka kembar di papan serta sel-sel pada baris, kolom, dan kotak terkait; memilih angka di keypad tanpa sel aktif menandai semua kemunculan angka itu tanpa mengubah isi papan.
 10. Catatan kandidat bisa ditambah/dihapus, tidak dihitung sebagai jawaban, dan dibersihkan ketika jawaban dimasukkan.
@@ -370,7 +373,7 @@ Validasi setiap puzzle yang dihasilkan maupun dikurasi:
 - Memulai Daily Challenge, membuka tanggal lama sejak tanggal rilis, memastikan tanggal masa depan dinonaktifkan, lalu memeriksa status serta rangkaian harian.
 - Mengakhiri Tantangan Waktu melalui penyelesaian dan melalui hitung mundur nol.
 - Menguji timer saat fokus desktop berpindah, jendela dipin, aplikasi Android masuk latar, dan aplikasi dibuka kembali; pastikan perilakunya sesuai platform dan sisa waktu pulih.
-- Menyelesaikan set Koleksi Kartu, membuka bab berikutnya, dan menyelesaikan Turnamen Lokal.
+- Menyelesaikan set Koleksi Kartu, membuka level/kota Petualangan Kota berikutnya, mengungkap keping gambar dan menerima achievement, serta menyelesaikan Turnamen Lokal.
 - Menutup lalu membuka ulang aplikasi dan memastikan permainan, tema, timer, serta statistik lokal pulih.
 - Menguji data penyimpanan rusak/tidak didukung, kegagalan simpan, dan fungsi inti tanpa jaringan.
 - Menguji navigasi keyboard pada desktop, kontrol sentuh pada Android, serta layout Android lebar 320 px.
@@ -432,7 +435,7 @@ Semua fitur dalam PRD tetap menjadi cakupan produk. Tahapan di bawah membatasi r
 
 #### Tahap 4 — Konten lokal
 
-- Koleksi Kartu, Petualangan Cerita, dan Turnamen Lokal beserta ilustrasi/teks orisinal, unlock, dan statistik/medali.
+- Koleksi Kartu, Petualangan Kota (50 kota × 50 level dengan urutan acak lokal, ilustrasi landmark 2D dan achievement), dan Turnamen Lokal beserta unlock dan statistik/medali.
 - Sebelum implementasi tahap ini, rumus skor turnamen dan batas medali harus ditulis eksplisit serta diuji; jangan mengarang nilai diam-diam.
 
 #### Tahap 5 — Rilis lintas platform

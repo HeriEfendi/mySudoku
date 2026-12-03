@@ -62,3 +62,24 @@ pub fn record_game_result(
 pub fn load_game_stats(store: State<'_, GameStore>) -> Result<Vec<GameModeStatDto>, IpcErrorDto> {
     store.load_game_stats().map_err(IpcErrorDto::from)
 }
+
+#[tauri::command]
+pub fn load_content_progress(
+    content_id: String,
+    store: State<'_, GameStore>,
+) -> Result<Option<String>, IpcErrorDto> {
+    store
+        .load_content_progress(&content_id)
+        .map_err(IpcErrorDto::from)
+}
+
+#[tauri::command]
+pub fn save_content_progress(
+    content_id: String,
+    progress_json: String,
+    store: State<'_, GameStore>,
+) -> Result<(), IpcErrorDto> {
+    store
+        .save_content_progress(&content_id, &progress_json)
+        .map_err(IpcErrorDto::from)
+}

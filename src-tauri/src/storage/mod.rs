@@ -14,7 +14,7 @@ use crate::domain::sudoku::{CELL_COUNT, Grid, count_solutions};
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 pub const FINGERPRINT_RETENTION_LIMIT: usize = 1_000;
-const DATABASE_SCHEMA_VERSION: i64 = 3;
+const DATABASE_SCHEMA_VERSION: i64 = 4;
 const THEME_PREFERENCE_KEY: &str = "theme";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -64,6 +64,12 @@ pub struct ActiveGameSnapshot {
     pub timed_out: bool,
     #[serde(default)]
     pub killer_cages: Vec<KillerCageSnapshot>,
+    #[serde(default)]
+    pub content_id: Option<String>,
+    #[serde(default)]
+    pub content_item_id: Option<String>,
+    #[serde(default)]
+    pub content_level: Option<u16>,
     pub puzzle: Vec<u8>,
     pub solution: Vec<u8>,
     pub entries: Vec<u8>,
@@ -557,6 +563,49 @@ impl GameStore {
         Ok(stats)
     }
 
+    pub fn load_content_progress(&self, content_id: &str) -> Result<Option<String>, StoreError> {
+        validate_content_id(content_id)?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        Ok(connection
+            .query_row(
+                "SELECT progress_json FROM content_progress WHERE content_id = ?1",
+                [content_id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn save_content_progress(
+        &self,
+        content_id: &str,
+        progress_json: &str,
+    ) -> Result<(), StoreError> {
+        validate_content_id(content_id)?;
+        if progress_json.len() > 1_000_000
+            || serde_json::from_str::<serde_json::Value>(progress_json).is_err()
+        {
+            return Err(StoreError::InvalidInput(
+                "progres konten lokal tidak valid atau terlalu besar",
+            ));
+        }
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        connection.execute(
+            "INSERT INTO content_progress (content_id, progress_json, updated_at)
+             VALUES (?1, ?2, CURRENT_TIMESTAMP)
+             ON CONFLICT(content_id) DO UPDATE SET
+               progress_json = excluded.progress_json,
+               updated_at = CURRENT_TIMESTAMP",
+            (content_id, progress_json),
+        )?;
+        Ok(())
+    }
+
     #[cfg(test)]
     fn in_memory() -> Result<Self, StoreError> {
         Self::from_connection(Connection::open_in_memory()?)
@@ -616,7 +665,23 @@ fn apply_migrations(transaction: &Transaction<'_>, current_version: i64) -> Resu
         transaction.execute_batch(include_str!("migrations/003_daily_timed.sql"))?;
         transaction.pragma_update(None, "user_version", 3)?;
     }
+    if current_version < 4 {
+        transaction.execute_batch(include_str!("migrations/004_local_content.sql"))?;
+        transaction.pragma_update(None, "user_version", 4)?;
+    }
 
+    Ok(())
+}
+
+fn validate_content_id(content_id: &str) -> Result<(), StoreError> {
+    if content_id.is_empty()
+        || content_id.len() > 120
+        || !content_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(StoreError::InvalidInput("ID konten lokal tidak valid"));
+    }
     Ok(())
 }
 
@@ -865,6 +930,9 @@ mod tests {
                         cells: cage.cells,
                     })
                     .collect(),
+                content_id: None,
+                content_item_id: None,
+                content_level: None,
                 puzzle: generated.puzzle.cells().to_vec(),
                 solution: generated.solution.cells().to_vec(),
                 entries: generated.puzzle.cells().to_vec(),
@@ -893,6 +961,9 @@ mod tests {
             remaining_seconds: (mode == "timed").then_some(240),
             timed_out: false,
             killer_cages: Vec::new(),
+            content_id: None,
+            content_item_id: None,
+            content_level: None,
             puzzle: generated.puzzle.cells().to_vec(),
             solution: generated.solution.cells().to_vec(),
             entries: generated.puzzle.cells().to_vec(),
@@ -1089,6 +1160,24 @@ mod tests {
             store.save_active_game(&missing_cell),
             Err(StoreError::InvalidSnapshot(_))
         ));
+    }
+
+    #[test]
+    fn persists_validated_local_content_progress_and_rejects_invalid_payloads() {
+        let store = GameStore::in_memory().expect("store should initialize");
+        assert_eq!(store.load_content_progress("city-order-v1").unwrap(), None);
+        store
+            .save_content_progress("city-order-v1", r#"{"order":[3,1,2],"completed":1}"#)
+            .unwrap();
+        assert_eq!(
+            store
+                .load_content_progress("city-order-v1")
+                .unwrap()
+                .as_deref(),
+            Some(r#"{"order":[3,1,2],"completed":1}"#)
+        );
+        assert!(store.save_content_progress("bad/id", "{} ").is_err());
+        assert!(store.save_content_progress("valid-id", "not-json").is_err());
     }
 
     #[test]
