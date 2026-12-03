@@ -2,7 +2,7 @@
 
 Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber kebenaran untuk perilaku dan ruang lingkup; checklist ini membantu membagi pekerjaan dan menjaga konteks antar sesi AI.
 
-**Status:** Tahap 0 aktif — fondasi awal sedang diimplementasikan  
+**Status:** Tahap 1 — MVP Classic diimplementasikan (verifikasi unit/integrasi/build Linux lulus; smoke test GUI & Android menunggu)  
 **Versi PRD acuan:** 1.2  
 **Terakhir diperbarui:** 3 Desember 2026
 
@@ -72,53 +72,53 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 ### Kerangka produk dan UI bersama
 
-- [ ] Buat app shell dan beranda: lanjutkan permainan, pintasan mode, statistik, dan pengaturan.
-- [ ] Buat design tokens/komponen dasar untuk warna, spacing, tipografi, fokus, status, dan tema.
-- [ ] Buat komponen reusable: papan Sudoku, sel, keypad, pilihan kesulitan, timer, toolbar aksi, dialog konfirmasi, indikator status, dan kontrol tema.
-- [ ] Pastikan komponen papan menerima state/metadata melalui props dan mengirim intent/event; komponen tidak memiliki solver atau aturan kemenangan.
-- [ ] Pastikan layout beradaptasi untuk Android portrait/landscape dan jendela desktop yang diperkecil.
-- [ ] Gunakan desain dan aset orisinal; jangan menyalin layout atau aset produk referensi.
+- [x] Buat app shell dan beranda: lanjutkan permainan, pintasan mode, statistik, dan pengaturan.
+- [x] Buat design tokens/komponen dasar untuk warna, spacing, tipografi, fokus, status, dan tema.
+- [x] Buat komponen reusable: papan Sudoku, sel, keypad, pilihan kesulitan, timer, toolbar aksi, dialog konfirmasi, indikator status, dan kontrol tema.
+- [x] Pastikan komponen papan menerima state/metadata melalui props dan mengirim intent/event; komponen tidak memiliki solver atau aturan kemenangan.
+- [x] Pastikan layout beradaptasi untuk Android portrait/landscape dan jendela desktop yang diperkecil.
+- [x] Gunakan desain dan aset orisinal; jangan menyalin layout atau aset produk referensi.
 
 ### Permainan Classic dan interaksi
 
-- [ ] Buat permainan Classic 9×9 dengan enam tingkat: Mudah, Sedang, Sulit, Ahli, Master, Ekstrem.
-- [ ] Hubungkan pembuatan puzzle on-demand ke generator; simpan seed, versi algoritma, fingerprint, dan rating.
-- [ ] Buat satu permainan aktif per mode/jenis tantangan; lanjutkan permainan atau konfirmasi sebelum mengganti progres.
-- [ ] Tampilkan angka awal berbeda secara visual dan kunci agar tidak dapat diedit/dihapus.
-- [ ] Implementasikan input keypad/touch dan keyboard `1`–`9`; saat tak ada sel yang dapat diedit, angka hanya mengaktifkan sorotan.
-- [ ] Implementasikan pemilihan sel dengan mouse/sentuh dan navigasi panah keyboard.
-- [ ] Implementasikan sorotan sel terpilih, baris, kolom, kotak 3×3, dan angka kembar sebagai status visual berbeda.
-- [ ] Untuk sel kosong tanpa angka keypad aktif, jangan menampilkan sorotan angka kembar.
-- [ ] Tampilkan jumlah kemunculan angka 1–9 pada keypad (0–9).
-- [ ] Implementasikan hapus dengan `Backspace`/`Delete`; input baru mengganti jawaban yang ada.
-- [ ] Implementasikan Catatan: beberapa kandidat per sel kosong, toggle terlihat, kandidat tidak dihitung sebagai jawaban.
-- [ ] Pastikan jawaban yang dimasukkan menghapus catatan sel tersebut; mode Catatan tidak mengubah jawaban yang sudah ada.
-- [ ] Implementasikan konflik baris/kolom/kotak tanpa menghapus atau menolak angka dan tanpa penanda benar/salah per sel sebelum papan penuh.
-- [ ] Implementasikan undo/redo untuk jawaban, catatan, dan petunjuk; perubahan kosong tidak membuat langkah; perubahan baru setelah undo menghapus redo.
-- [ ] Pastikan undo/redo tidak dapat mengubah angka awal.
-- [ ] Implementasikan Petunjuk dengan konfirmasi; isi satu sel kosong dari solusi, hapus catatan sel, tambah hitungan sekali, dan masukkan ke riwayat undo.
-- [ ] Nonaktifkan Petunjuk bila tidak ada sel kosong; jangan pernah mengungkap seluruh solusi melalui satu petunjuk.
-- [ ] Periksa papan penuh: hanya solusi persis yang menyelesaikan permainan; jawaban salah ditandai dan permainan berlanjut.
-- [ ] Saat selesai, hentikan timer, tampilkan waktu dan jumlah petunjuk, lalu jadikan papan hanya-baca.
-- [ ] Implementasikan timer durasi `MM:SS`/`HH:MM:SS`, mulai pada permainan baru, berhenti saat selesai, dan pulih saat aplikasi dibuka.
+- [x] Buat permainan Classic 9×9 dengan enam tingkat: Mudah, Sedang, Sulit, Ahli, Master, Ekstrem.
+- [x] Hubungkan pembuatan puzzle on-demand ke generator; simpan seed, versi algoritma, fingerprint, dan rating.
+- [x] Buat satu permainan aktif per mode/jenis tantangan; lanjutkan permainan atau konfirmasi sebelum mengganti progres.
+- [x] Tampilkan angka awal berbeda secara visual dan kunci agar tidak dapat diedit/dihapus.
+- [x] Implementasikan input keypad/touch dan keyboard `1`–`9`; saat tak ada sel yang dapat diedit, angka hanya mengaktifkan sorotan.
+- [x] Implementasikan pemilihan sel dengan mouse/sentuh dan navigasi panah keyboard.
+- [x] Implementasikan sorotan sel terpilih, baris, kolom, kotak 3×3, dan angka kembar sebagai status visual berbeda.
+- [x] Untuk sel kosong tanpa angka keypad aktif, jangan menampilkan sorotan angka kembar.
+- [x] Tampilkan jumlah kemunculan angka 1–9 pada keypad (0–9).
+- [x] Implementasikan hapus dengan `Backspace`/`Delete`; input baru mengganti jawaban yang ada.
+- [x] Implementasikan Catatan: beberapa kandidat per sel kosong, toggle terlihat, kandidat tidak dihitung sebagai jawaban.
+- [x] Pastikan jawaban yang dimasukkan menghapus catatan sel tersebut; mode Catatan tidak mengubah jawaban yang sudah ada.
+- [x] Implementasikan konflik baris/kolom/kotak tanpa menghapus atau menolak angka dan tanpa penanda benar/salah per sel sebelum papan penuh.
+- [x] Implementasikan undo/redo untuk jawaban, catatan, dan petunjuk; perubahan kosong tidak membuat langkah; perubahan baru setelah undo menghapus redo.
+- [x] Pastikan undo/redo tidak dapat mengubah angka awal.
+- [x] Implementasikan Petunjuk dengan konfirmasi; isi satu sel kosong dari solusi, hapus catatan sel, tambah hitungan sekali, dan masukkan ke riwayat undo.
+- [x] Nonaktifkan Petunjuk bila tidak ada sel kosong; jangan pernah mengungkap seluruh solusi melalui satu petunjuk.
+- [x] Periksa papan penuh: hanya solusi persis yang menyelesaikan permainan; jawaban salah ditandai dan permainan berlanjut.
+- [x] Saat selesai, hentikan timer, tampilkan waktu dan jumlah petunjuk, lalu jadikan papan hanya-baca.
+- [x] Implementasikan timer durasi `MM:SS`/`HH:MM:SS`, mulai pada permainan baru, berhenti saat selesai, dan pulih saat aplikasi dibuka.
 
 ### Persistensi, tema, dan jendela MVP
 
-- [ ] Simpan otomatis setiap perubahan permainan; simpan state minimum sesuai FR-10, termasuk jawaban, catatan, seed, solusi snapshot, timer, hints, dan undo/redo.
-- [ ] Simpan ke SQLite pada direktori data privat Tauri dengan migrasi versi skema dan penulisan konsisten.
-- [ ] Simpan preferensi tema lokal: Terang, Gelap, Ikuti Sistem.
-- [ ] Tangani kegagalan penyimpanan dengan pesan jelas; jangan crash jika data rusak atau versi skema tidak dikenal.
-- [ ] Buat alur pemulihan data rusak: jelaskan masalah dan tawarkan mulai ulang atau menghapus data permainan yang rusak.
-- [ ] Implementasikan resize, maximize/restore, fullscreen, Selalu di atas (default mati), dan status toggle yang akurat pada desktop.
-- [ ] Simpan/pulihkan posisi, ukuran, status jendela; pulihkan posisi di area monitor terlihat jika monitor berubah.
-- [ ] Pada jendela kecil, pertahankan papan dan kontrol inti; jangan hilangkan fungsi penting.
-- [ ] Di Android, gunakan tata letak responsif biasa dan jangan meminta izin overlay.
+- [x] Simpan otomatis setiap perubahan permainan; simpan state minimum sesuai FR-10, termasuk jawaban, catatan, seed, solusi snapshot, timer, hints, dan undo/redo.
+- [x] Simpan ke SQLite pada direktori data privat Tauri dengan migrasi versi skema dan penulisan konsisten.
+- [x] Simpan preferensi tema lokal: Terang, Gelap, Ikuti Sistem.
+- [x] Tangani kegagalan penyimpanan dengan pesan jelas; jangan crash jika data rusak atau versi skema tidak dikenal.
+- [x] Buat alur pemulihan data rusak: jelaskan masalah dan tawarkan mulai ulang atau menghapus data permainan yang rusak.
+- [x] Implementasikan resize, maximize/restore, fullscreen, Selalu di atas (default mati), dan status toggle yang akurat pada desktop.
+- [x] Simpan/pulihkan posisi, ukuran, status jendela; pulihkan posisi di area monitor terlihat jika monitor berubah.
+- [x] Pada jendela kecil, pertahankan papan dan kontrol inti; jangan hilangkan fungsi penting.
+- [x] Di Android, gunakan tata letak responsif biasa dan jangan meminta izin overlay.
 
 ### Gerbang MVP Classic
 
-- [ ] Seluruh kriteria penerimaan produk yang berlaku untuk Classic, persistensi, interaksi, aksesibilitas, tema, dan jendela lulus.
-- [ ] Seluruh skenario uji MVP yang berlaku pada PRD §11 lulus.
-- [ ] Ada bukti test/build yang dijalankan; catat perintah dan hasilnya di Serah-terima konteks.
+- [ ] Seluruh kriteria penerimaan produk yang berlaku untuk Classic, persistensi, interaksi, aksesibilitas, tema, dan jendela lulus (unit/integrasi/build Linux lulus; verifikasi interaktif Android & smoke test GUI desktop belum dijalankan).
+- [ ] Seluruh skenario uji MVP yang berlaku pada PRD §11 lulus (uji otomatis lulus; smoke test manual GUI/Android masih terbuka).
+- [x] Ada bukti test/build yang dijalankan; catat perintah dan hasilnya di Serah-terima konteks.
 
 ## Tahap 2 — Daily Challenge dan Tantangan Waktu
 
@@ -210,28 +210,28 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 - [ ] Benchmark Android, target p50/p95 lintas perangkat, dan batas produksi final: **terblokir sampai Android NDK dan perangkat tersedia**.
 - [ ] Rumus skor dan batas medali Turnamen: **harus ditetapkan sebelum Tahap 4**.
 - [ ] Versi OS minimum, toolchain, format installer tiap platform: **ditetapkan sebelum rilis Tahap 5**.
-- [ ] Keputusan/risiko tambahan: _(tambahkan tanggal, konteks, opsi, keputusan, dan dampak)_
+- [ ] Keputusan/risiko tambahan: `2026-12-03` — Tahap 1 (MVP Classic) dikerjakan atas persetujuan pengguna sebelum benchmark Android Tahap 0 tertutup karena Android NDK/target/perangkat belum tersedia. Dampak: gerbang benchmark Android Tahap 0 dan smoke test perangkat Android Tahap 1 harus diselesaikan setelah toolchain Android siap.
 
 ## Serah-terima konteks antar sesi AI
 
 Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkasan singkat dan rujuk ke item checklist yang relevan.
 
-- **Tahap aktif:** Tahap 0 — Fondasi dan pembuktian risiko
-- **Fokus saat ini:** Penuntasan arsitektur Tahap 0 (struktur frontend `app shell`/`shared UI`/`features`, pola error bertipe domain–IPC–storage–UI, lint Clippy Rust, dan verifikasi build Tauri Linux).
+- **Tahap aktif:** Tahap 1 — MVP Classic
+- **Fokus saat ini:** Penyelesaian MVP Classic (domain evaluasi/petunjuk/deduplikasi Rust, migrasi SQLite v2 + snapshot v2 + stats + preferensi tema, shared UI, Beranda, Permainan Classic, dan Pengaturan).
 - **Terakhir selesai dan bukti verifikasi:**
-  - Clippy Rust (`--all-targets -- -D warnings`) bersih: `FromStr` diterapkan pada `ClassicDifficulty` dan `KillerDifficulty`, `CageAssignmentSearch` memadatkan parameter enumerasi Killer, dan warning tes/konversi dihapus.
-  - Pola error bertipe `IpcErrorDto` + `IpcErrorCode` (`src-tauri/src/commands/error.rs`) diekspor via `ts-rs` ke `src/shared/api/`; seluruh command Classic, Killer, pembatalan, dan SQLite storage mengembalikan `Result<T, IpcErrorDto>` dengan pesan bahasa Indonesia yang konsisten serta ditangani melalui `AppIpcError`/`invokeCommand` (`src/shared/api/ipcError.ts`), termasuk pemulihan data rusak/skema tidak didukung di `GeneratorLabView.vue`.
-  - Struktur frontend dirapikan: `src/app/AppShell.vue` untuk app shell, `src/shared/ui/` untuk `SudokuBoard`/`SudokuCell`/`NumberPad`, `src/shared/api/` untuk kontrak/error IPC, `src/shared/window/` untuk kontrol jendela, serta `src/stores/counter.ts` dihapus.
+  - Domain Rust (`src-tauri/src/domain/classic_game.rs` & `classic_rating.rs`): evaluasi konflik baris/kolom/kotak, validasi penyelesaian penuh, pemilihan petunjuk satu sel, dan deduplikasi hingga 1.000 fingerprint terbaru per mode/kesulitan.
+  - Storage SQLite (`002_classic_mvp.sql` & `src-tauri/src/storage/mod.rs`): migrasi v1→v2, snapshot v2 dengan riwayat `undoStack`/`redoStack` tervalidasi, tabel `recent_fingerprints`, `preferences` tema, dan `game_stats` Classic.
+  - Frontend & Shared UI: design tokens + tema Terang/Gelap/Ikuti Sistem (`src/shared/theme/themePreference.ts`), `SudokuBoard`/`SudokuCell`/`NumberPad` dengan catatan kandidat dan penanda non-warna, `GameTimer` + `usePlayTimer` (desktop lanjut saat blur/unfocus, Android jeda saat latar), `ActionToolbar`, `DifficultyPicker`, `ConfirmDialog` (`<dialog>` native), `StatusBanner`, `ThemeSelector`, `HomeView`, `ClassicGameView`, dan `SettingsView`.
 - **Perintah test/build terakhir dan hasil:**
   - `cargo fmt --manifest-path src-tauri/Cargo.toml --check`: lulus.
-  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus (0 error/warning).
-  - `cargo test --manifest-path src-tauri/Cargo.toml`: 44 lulus, 0 gagal.
-  - `npm run test:unit -- --run`: 6 file tes, 20 tes lulus.
-  - `npm run lint`: `oxlint` (0 error/warning) & `eslint` lulus.
+  - `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`: lulus (0 warning/error).
+  - `cargo test --manifest-path src-tauri/Cargo.toml`: 53 lulus, 0 gagal.
+  - `npm run test:unit -- --run`: 11 file tes, 33 tes lulus.
+  - `npm run lint`: `oxlint` (0 warning/error) & `eslint` lulus.
   - `npm run build` (`vue-tsc --build` + `vite build`): lulus.
-  - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan binary rilis Linux di `src-tauri/target/release/my-sudoku`.
-- **Langkah berikutnya:** Jalankan smoke test window interaktif di Linux jika ingin verifikasi visual manual; siapkan Android NDK, target Rust Android, dan perangkat/emulator untuk menjalankan benchmark Android dan menutup gerbang Tahap 0 sebelum masuk ke Tahap 1 — MVP Classic.
-- **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark Android dan target p50/p95 lintas perangkat pada Gerbang Tahap 0 masih terblokir.
-- **File yang berubah pada sesi terakhir:** `src-tauri/src/commands/error.rs`, `src-tauri/src/commands/{mod,classic,killer,storage}.rs`, `src-tauri/src/domain/{classic_rating,killer}.rs`, `src/app/AppShell.vue`, `src/App.vue`, `src/shared/api/{IpcErrorCode,IpcErrorDto,ipcError,ipcError.spec}.ts`, `src/shared/ui/{SudokuBoard,SudokuCell,NumberPad}.vue`, `src/shared/ui/SudokuBoard.spec.ts`, `src/shared/window/DesktopWindowControls.vue`, `src/features/classic/api/{classicGenerator,gameStorage}.ts`, `src/features/killer/api/killerGenerator.ts`, `src/features/classic/views/{GeneratorLabView.vue,GeneratorLabView.spec.ts}`, `README.md`, `IMPLEMENTATION_CHECKLIST.md` (plus penghapusan `src/stores/counter.ts`).
+  - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan `/home/lenovo/www/mySudoku/src-tauri/target/release/my-sudoku`.
+- **Langkah berikutnya:** Jalankan smoke test interaktif GUI Linux (Classic 6 tingkat, catatan, undo/redo, petunjuk, tema, window controls) dan, bila toolchain/perangkat Android tersedia, selesaikan benchmark Android Tahap 0 serta smoke test Android Tahap 1 sebelum melanjutkan ke Tahap 2 (Daily Challenge & Tantangan Waktu).
+- **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark dan smoke test Android belum dapat dijalankan.
+- **File yang berubah pada sesi terakhir:** `index.html`, `src/assets/{base,main}.css`, `src/App.vue`, `src/app/AppShell.vue`, `src/router/index.ts`, `src/shared/theme/{themePreference,themePreference.spec}.ts`, `src/shared/timer/{formatDuration,usePlayTimer,usePlayTimer.spec}.ts`, `src/shared/ui/{ActionToolbar,ConfirmDialog,DifficultyPicker,GameTimer,NumberPad,StatusBanner,SudokuBoard,SudokuCell,ThemeSelector}.vue`, `src/shared/ui/{ConfirmDialog,SudokuBoard}.spec.ts`, `src/features/home/views/{HomeView.vue,HomeView.spec.ts}`, `src/features/classic/{api/*,composables/useClassicGame.ts,views/ClassicGameView.vue,views/ClassicGameView.spec.ts,views/GeneratorLabView.vue}`, `src/features/settings/views/SettingsView.vue`, `src-tauri/src/{lib.rs,domain/mod.rs,domain/classic_game.rs,domain/classic_rating.rs,commands/error.rs,commands/classic.rs,commands/storage.rs,storage/mod.rs,storage/migrations/002_classic_mvp.sql}`, `IMPLEMENTATION_CHECKLIST.md`.
 
 **Instruksi untuk AI berikutnya:** Baca [PRD.md](./PRD.md) dan checklist ini, periksa repository serta perubahan yang sudah ada, lanjutkan dari item belum selesai yang paling awal pada tahap aktif, jalankan verifikasi yang sesuai, lalu perbarui checklist dan serah-terima konteks. Jangan mengubah persyaratan PRD secara diam-diam.

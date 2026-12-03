@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use crate::domain::cancellation::CancellationToken;
 
 pub mod classic;
+pub mod daily;
 pub mod error;
 pub mod killer;
 pub mod storage;

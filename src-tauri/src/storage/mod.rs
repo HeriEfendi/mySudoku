@@ -6,11 +6,14 @@ use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::classic_rating::ClassicDifficulty;
+use crate::domain::daily_seed::{
+    DAILY_FIRST_RELEASE_DATE, calculate_daily_streak, is_valid_iso_date,
+};
 use crate::domain::sudoku::{CELL_COUNT, Grid, count_solutions};
 
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 2;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 pub const FINGERPRINT_RETENTION_LIMIT: usize = 1_000;
-const DATABASE_SCHEMA_VERSION: i64 = 2;
+const DATABASE_SCHEMA_VERSION: i64 = 3;
 const THEME_PREFERENCE_KEY: &str = "theme";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -55,6 +58,9 @@ pub struct ActiveGameSnapshot {
     pub difficulty_rating: u32,
     pub highest_technique: String,
     pub daily_date: Option<String>,
+    pub time_limit_seconds: Option<u32>,
+    pub remaining_seconds: Option<u32>,
+    pub timed_out: bool,
     pub puzzle: Vec<u8>,
     pub solution: Vec<u8>,
     pub entries: Vec<u8>,
@@ -74,15 +80,57 @@ pub struct ActiveGameSnapshot {
     ts(
         export,
         rename_all = "camelCase",
-        export_to = "../../src/features/classic/api/"
+        export_to = "../../src/features/stats/api/"
     )
 )]
-pub struct ClassicDifficultyStatDto {
+pub struct GameModeStatDto {
+    pub mode: String,
     pub difficulty: String,
     pub completed_count: u32,
+    pub timed_out_count: u32,
     pub best_time_seconds: Option<u32>,
     pub total_time_seconds: u32,
     pub total_hints_used: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    test,
+    ts(
+        export,
+        rename_all = "camelCase",
+        export_to = "../../src/features/daily/api/"
+    )
+)]
+pub struct DailyArchiveEntryDto {
+    pub date_iso: String,
+    pub difficulty: String,
+    pub generator_version: u16,
+    pub completed: bool,
+    pub in_progress: bool,
+    pub elapsed_seconds: u32,
+    pub hints_used: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    test,
+    ts(
+        export,
+        rename_all = "camelCase",
+        export_to = "../../src/features/daily/api/"
+    )
+)]
+pub struct DailySummaryDto {
+    pub first_release_date: String,
+    pub current_streak: u32,
+    pub best_streak: u32,
+    pub total_completed: u32,
+    pub entries: Vec<DailyArchiveEntryDto>,
 }
 
 #[derive(Debug)]
@@ -158,18 +206,27 @@ impl GameStore {
     pub fn save_active_game(&self, snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
         validate_snapshot(snapshot)?;
         let payload = serde_json::to_string(snapshot)?;
-        let connection = self
+        let mut connection = self
             .connection
             .lock()
             .map_err(|_| StoreError::PoisonedLock)?;
-        connection.execute(
+        let transaction = connection.transaction()?;
+        transaction.execute(
             "INSERT INTO active_games (mode, payload_json, updated_at)
              VALUES (?1, ?2, CURRENT_TIMESTAMP)
              ON CONFLICT(mode) DO UPDATE SET
                payload_json = excluded.payload_json,
                updated_at = CURRENT_TIMESTAMP",
-            (&snapshot.mode, payload),
+            (&snapshot.mode, &payload),
         )?;
+
+        if snapshot.mode == "daily"
+            && let Some(date_iso) = snapshot.daily_date.as_deref()
+        {
+            upsert_daily_record(&transaction, date_iso, snapshot, &payload)?;
+        }
+
+        transaction.commit()?;
         Ok(())
     }
 
@@ -201,6 +258,103 @@ impl GameStore {
             .map_err(|_| StoreError::PoisonedLock)?;
         connection.execute("DELETE FROM active_games WHERE mode = ?1", [mode])?;
         Ok(())
+    }
+
+    pub fn load_daily_snapshot(
+        &self,
+        date_iso: &str,
+    ) -> Result<Option<ActiveGameSnapshot>, StoreError> {
+        if !is_valid_iso_date(date_iso) {
+            return Err(StoreError::InvalidInput("tanggal Daily tidak valid"));
+        }
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let payload = connection
+            .query_row(
+                "SELECT snapshot_json FROM daily_puzzles WHERE date_iso = ?1",
+                [date_iso],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+
+        let Some(payload) = payload else {
+            return Ok(None);
+        };
+        let snapshot: ActiveGameSnapshot = serde_json::from_str(&payload)?;
+        validate_snapshot(&snapshot)?;
+        Ok(Some(snapshot))
+    }
+
+    pub fn save_daily_snapshot(&self, snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
+        if snapshot.mode != "daily" || snapshot.daily_date.is_none() {
+            return Err(StoreError::InvalidSnapshot(
+                "daily snapshot requires daily mode and date",
+            ));
+        }
+        validate_snapshot(snapshot)?;
+        let date_iso = snapshot
+            .daily_date
+            .as_deref()
+            .ok_or(StoreError::InvalidSnapshot("missing daily date"))?;
+        let payload = serde_json::to_string(snapshot)?;
+        let mut connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let transaction = connection.transaction()?;
+        upsert_daily_record(&transaction, date_iso, snapshot, &payload)?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn load_daily_summary(&self, today_iso: &str) -> Result<DailySummaryDto, StoreError> {
+        if !is_valid_iso_date(today_iso) {
+            return Err(StoreError::InvalidInput(
+                "tanggal lokal hari ini tidak valid",
+            ));
+        }
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let mut statement = connection.prepare(
+            "SELECT date_iso, difficulty, generator_version, completed, elapsed_seconds, hints_used
+             FROM daily_puzzles
+             ORDER BY date_iso DESC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            let completed = row.get::<_, i64>(3)? != 0;
+            Ok(DailyArchiveEntryDto {
+                date_iso: row.get(0)?,
+                difficulty: row.get(1)?,
+                generator_version: row.get(2)?,
+                completed,
+                in_progress: !completed,
+                elapsed_seconds: row.get(4)?,
+                hints_used: row.get(5)?,
+            })
+        })?;
+
+        let mut entries = Vec::new();
+        let mut completed_dates = HashSet::new();
+        for row in rows {
+            let entry = row?;
+            if entry.completed {
+                completed_dates.insert(entry.date_iso.clone());
+            }
+            entries.push(entry);
+        }
+
+        let streak = calculate_daily_streak(&completed_dates, today_iso);
+        Ok(DailySummaryDto {
+            first_release_date: DAILY_FIRST_RELEASE_DATE.to_owned(),
+            current_streak: streak.current_streak,
+            best_streak: streak.best_streak,
+            total_completed: streak.total_completed,
+            entries,
+        })
     }
 
     pub fn recent_fingerprints(
@@ -305,28 +459,40 @@ impl GameStore {
         Ok(())
     }
 
-    pub fn record_classic_completion(
+    pub fn record_game_result(
         &self,
+        mode: &str,
         difficulty: &str,
+        solved: bool,
+        timed_out: bool,
         elapsed_seconds: u32,
         hints_used: u16,
     ) -> Result<(), StoreError> {
-        if difficulty.parse::<ClassicDifficulty>().is_err() {
-            return Err(StoreError::InvalidInput("tingkat Classic tidak dikenal"));
+        if !matches!(mode, "classic" | "daily" | "timed") {
+            return Err(StoreError::InvalidInput("mode permainan tidak dikenal"));
         }
+        if difficulty.parse::<ClassicDifficulty>().is_err() {
+            return Err(StoreError::InvalidInput("tingkat kesulitan tidak dikenal"));
+        }
+        let completed_inc = i64::from(u8::from(solved));
+        let timed_out_inc = i64::from(u8::from(timed_out));
+        let best_time = solved.then_some(i64::from(elapsed_seconds));
+
         let connection = self
             .connection
             .lock()
             .map_err(|_| StoreError::PoisonedLock)?;
         connection.execute(
             "INSERT INTO game_stats (
-                mode, difficulty, completed_count, best_time_seconds,
+                mode, difficulty, completed_count, timed_out_count, best_time_seconds,
                 total_time_seconds, total_hints_used, updated_at
              )
-             VALUES ('classic', ?1, 1, ?2, ?2, ?3, CURRENT_TIMESTAMP)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CURRENT_TIMESTAMP)
              ON CONFLICT(mode, difficulty) DO UPDATE SET
-               completed_count = game_stats.completed_count + 1,
+               completed_count = game_stats.completed_count + excluded.completed_count,
+               timed_out_count = game_stats.timed_out_count + excluded.timed_out_count,
                best_time_seconds = CASE
+                 WHEN excluded.best_time_seconds IS NULL THEN game_stats.best_time_seconds
                  WHEN game_stats.best_time_seconds IS NULL
                    OR excluded.best_time_seconds < game_stats.best_time_seconds
                  THEN excluded.best_time_seconds
@@ -336,7 +502,11 @@ impl GameStore {
                total_hints_used = game_stats.total_hints_used + excluded.total_hints_used,
                updated_at = CURRENT_TIMESTAMP",
             (
+                mode,
                 difficulty,
+                completed_inc,
+                timed_out_inc,
+                best_time,
                 i64::from(elapsed_seconds),
                 i64::from(hints_used),
             ),
@@ -344,23 +514,26 @@ impl GameStore {
         Ok(())
     }
 
-    pub fn load_classic_stats(&self) -> Result<Vec<ClassicDifficultyStatDto>, StoreError> {
+    pub fn load_game_stats(&self) -> Result<Vec<GameModeStatDto>, StoreError> {
         let connection = self
             .connection
             .lock()
             .map_err(|_| StoreError::PoisonedLock)?;
         let mut statement = connection.prepare(
-            "SELECT difficulty, completed_count, best_time_seconds, total_time_seconds, total_hints_used
+            "SELECT mode, difficulty, completed_count, timed_out_count,
+                    best_time_seconds, total_time_seconds, total_hints_used
              FROM game_stats
-             WHERE mode = 'classic'",
+             ORDER BY mode ASC, difficulty ASC",
         )?;
         let rows = statement.query_map([], |row| {
-            Ok(ClassicDifficultyStatDto {
-                difficulty: row.get(0)?,
-                completed_count: row.get::<_, u32>(1)?,
-                best_time_seconds: row.get::<_, Option<u32>>(2)?,
-                total_time_seconds: u32::try_from(row.get::<_, i64>(3)?.max(0)).unwrap_or(u32::MAX),
-                total_hints_used: u32::try_from(row.get::<_, i64>(4)?.max(0)).unwrap_or(u32::MAX),
+            Ok(GameModeStatDto {
+                mode: row.get(0)?,
+                difficulty: row.get(1)?,
+                completed_count: row.get::<_, u32>(2)?,
+                timed_out_count: row.get::<_, u32>(3)?,
+                best_time_seconds: row.get::<_, Option<u32>>(4)?,
+                total_time_seconds: u32::try_from(row.get::<_, i64>(5)?.max(0)).unwrap_or(u32::MAX),
+                total_hints_used: u32::try_from(row.get::<_, i64>(6)?.max(0)).unwrap_or(u32::MAX),
             })
         })?;
         let mut stats = Vec::new();
@@ -376,6 +549,46 @@ impl GameStore {
     }
 }
 
+fn upsert_daily_record(
+    transaction: &Transaction<'_>,
+    date_iso: &str,
+    snapshot: &ActiveGameSnapshot,
+    payload: &str,
+) -> Result<(), StoreError> {
+    let completed = i64::from(u8::from(snapshot.completed));
+    transaction.execute(
+        "INSERT INTO daily_puzzles (
+            date_iso, generator_version, difficulty, snapshot_json,
+            completed, completed_at, elapsed_seconds, hints_used, updated_at
+         )
+         VALUES (
+            ?1, ?2, ?3, ?4, ?5,
+            CASE WHEN ?5 = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+            ?6, ?7, CURRENT_TIMESTAMP
+         )
+         ON CONFLICT(date_iso) DO UPDATE SET
+           snapshot_json = excluded.snapshot_json,
+           completed = MAX(daily_puzzles.completed, excluded.completed),
+           completed_at = COALESCE(
+             daily_puzzles.completed_at,
+             CASE WHEN excluded.completed = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
+           ),
+           elapsed_seconds = excluded.elapsed_seconds,
+           hints_used = excluded.hints_used,
+           updated_at = CURRENT_TIMESTAMP",
+        (
+            date_iso,
+            snapshot.generator_version,
+            &snapshot.difficulty,
+            payload,
+            completed,
+            snapshot.elapsed_seconds,
+            snapshot.hints_used,
+        ),
+    )?;
+    Ok(())
+}
+
 fn apply_migrations(transaction: &Transaction<'_>, current_version: i64) -> Result<(), StoreError> {
     if current_version < 1 {
         transaction.execute_batch(include_str!("migrations/001_initial.sql"))?;
@@ -384,6 +597,10 @@ fn apply_migrations(transaction: &Transaction<'_>, current_version: i64) -> Resu
     if current_version < 2 {
         transaction.execute_batch(include_str!("migrations/002_classic_mvp.sql"))?;
         transaction.pragma_update(None, "user_version", 2)?;
+    }
+    if current_version < 3 {
+        transaction.execute_batch(include_str!("migrations/003_daily_timed.sql"))?;
+        transaction.pragma_update(None, "user_version", 3)?;
     }
 
     Ok(())
@@ -441,11 +658,53 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
             "snapshot schema version is unsupported",
         ));
     }
-    if snapshot.mode != "classic" {
+    if !matches!(snapshot.mode.as_str(), "classic" | "daily" | "timed") {
         return Err(StoreError::InvalidSnapshot(
-            "only Classic is supported in this phase",
+            "mode is not supported in this phase",
         ));
     }
+    if snapshot.mode == "daily"
+        && !snapshot
+            .daily_date
+            .as_deref()
+            .is_some_and(is_valid_iso_date)
+    {
+        return Err(StoreError::InvalidSnapshot(
+            "daily snapshot requires a valid ISO date",
+        ));
+    }
+    if snapshot.mode == "timed" {
+        let Some(limit) = snapshot.time_limit_seconds else {
+            return Err(StoreError::InvalidSnapshot(
+                "timed snapshot requires timeLimitSeconds",
+            ));
+        };
+        if !matches!(limit, 300 | 600 | 900) {
+            return Err(StoreError::InvalidSnapshot(
+                "timed limit must be 5, 10, or 15 minutes",
+            ));
+        }
+        let Some(remaining) = snapshot.remaining_seconds else {
+            return Err(StoreError::InvalidSnapshot(
+                "timed snapshot requires remainingSeconds",
+            ));
+        };
+        if remaining > limit {
+            return Err(StoreError::InvalidSnapshot(
+                "remainingSeconds cannot exceed timeLimitSeconds",
+            ));
+        }
+        if snapshot.timed_out && (snapshot.completed || remaining != 0) {
+            return Err(StoreError::InvalidSnapshot(
+                "timed out snapshot must have zero remaining seconds and not be completed",
+            ));
+        }
+    } else if snapshot.timed_out {
+        return Err(StoreError::InvalidSnapshot(
+            "timedOut is only valid for timed mode",
+        ));
+    }
+
     if snapshot.difficulty.parse::<ClassicDifficulty>().is_err() {
         return Err(StoreError::InvalidSnapshot(
             "snapshot difficulty is not a valid Classic difficulty",
@@ -524,7 +783,7 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
 
     if snapshot.completed && snapshot.entries != snapshot.solution {
         return Err(StoreError::InvalidSnapshot(
-            "completed Classic snapshot must match its solution",
+            "completed snapshot must match its solution",
         ));
     }
 
@@ -537,11 +796,11 @@ mod tests {
     use crate::domain::sudoku::generate_unique;
     use ts_rs::TS;
 
-    fn valid_snapshot() -> ActiveGameSnapshot {
+    fn valid_snapshot(mode: &str) -> ActiveGameSnapshot {
         let generated = generate_unique(29, 40).expect("test target should be reachable");
         ActiveGameSnapshot {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
-            mode: "classic".to_owned(),
+            mode: mode.to_owned(),
             puzzle_id: generated.fingerprint.to_string(),
             seed: generated.seed.to_string(),
             generator_version: generated.generator_version,
@@ -549,7 +808,10 @@ mod tests {
             difficulty: "easy".to_owned(),
             difficulty_rating: 410,
             highest_technique: "naked_single".to_owned(),
-            daily_date: None,
+            daily_date: (mode == "daily").then(|| "2026-12-03".to_owned()),
+            time_limit_seconds: (mode == "timed").then_some(300),
+            remaining_seconds: (mode == "timed").then_some(240),
+            timed_out: false,
             puzzle: generated.puzzle.cells().to_vec(),
             solution: generated.solution.cells().to_vec(),
             entries: generated.puzzle.cells().to_vec(),
@@ -563,19 +825,18 @@ mod tests {
     }
 
     #[test]
-    fn migrates_database_and_round_trips_active_game() {
+    fn migrates_database_and_round_trips_classic_daily_and_timed_snapshots() {
         let store = GameStore::in_memory().expect("store should initialize");
-        let snapshot = valid_snapshot();
-
-        store
-            .save_active_game(&snapshot)
-            .expect("snapshot should be saved");
-        assert_eq!(
+        for mode in ["classic", "daily", "timed"] {
+            let snapshot = valid_snapshot(mode);
             store
-                .load_active_game("classic")
-                .expect("snapshot should load"),
-            Some(snapshot)
-        );
+                .save_active_game(&snapshot)
+                .expect("snapshot should be saved");
+            assert_eq!(
+                store.load_active_game(mode).expect("snapshot should load"),
+                Some(snapshot)
+            );
+        }
 
         store
             .delete_active_game("classic")
@@ -589,13 +850,43 @@ mod tests {
     }
 
     #[test]
-    fn migrates_from_schema_v1_and_persists_theme_stats_and_fingerprints() {
-        let mut connection = Connection::open_in_memory().expect("database should initialize");
-        let tx = connection.transaction().expect("tx should start");
-        apply_migrations(&tx, 0).expect("v2 migration should succeed");
-        tx.commit().expect("tx should commit");
+    fn persists_daily_archive_without_double_counting_streaks() {
+        let store = GameStore::in_memory().expect("store should initialize");
+        let mut day1 = valid_snapshot("daily");
+        day1.daily_date = Some("2026-12-02".to_owned());
+        day1.entries = day1.solution.clone();
+        day1.completed = true;
+        store
+            .save_daily_snapshot(&day1)
+            .expect("day1 daily should save");
 
-        // Also test upgrading an existing v1 database specifically
+        // Saving a non-completed replay on day1 must not lose completion
+        let mut day1_replay = day1.clone();
+        day1_replay.entries = day1_replay.puzzle.clone();
+        day1_replay.completed = false;
+        store
+            .save_daily_snapshot(&day1_replay)
+            .expect("day1 replay should save");
+
+        let mut day2 = valid_snapshot("daily");
+        day2.daily_date = Some("2026-12-03".to_owned());
+        day2.entries = day2.solution.clone();
+        day2.completed = true;
+        store
+            .save_daily_snapshot(&day2)
+            .expect("day2 daily should save");
+
+        let summary = store
+            .load_daily_summary("2026-12-03")
+            .expect("summary should load");
+        assert_eq!(summary.current_streak, 2);
+        assert_eq!(summary.best_streak, 2);
+        assert_eq!(summary.total_completed, 2);
+        assert_eq!(summary.entries.len(), 2);
+    }
+
+    #[test]
+    fn migrates_from_schema_v1_and_persists_theme_stats_and_fingerprints() {
         let mut v1_conn = Connection::open_in_memory().expect("db should open");
         let v1_tx = v1_conn.transaction().expect("tx should start");
         v1_tx
@@ -606,7 +897,7 @@ mod tests {
             .expect("v1 pragma should update");
         v1_tx.commit().expect("v1 commit");
 
-        let store = GameStore::from_connection(v1_conn).expect("upgrade to v2 should succeed");
+        let store = GameStore::from_connection(v1_conn).expect("upgrade to v3 should succeed");
         assert_eq!(
             store
                 .get_theme_preference()
@@ -632,20 +923,22 @@ mod tests {
         assert_eq!(recent, HashSet::from([3, 4, 5]));
 
         store
-            .record_classic_completion("easy", 120, 2)
-            .expect("first completion should record");
+            .record_game_result("timed", "easy", false, true, 300, 1)
+            .expect("timed timeout should record");
         store
-            .record_classic_completion("easy", 90, 1)
-            .expect("second completion should update best time");
-        let stats = store.load_classic_stats().expect("stats should load");
+            .record_game_result("timed", "easy", true, false, 120, 0)
+            .expect("timed win should record");
+        let stats = store.load_game_stats().expect("stats should load");
         assert_eq!(
             stats,
-            vec![ClassicDifficultyStatDto {
+            vec![GameModeStatDto {
+                mode: "timed".to_owned(),
                 difficulty: "easy".to_owned(),
-                completed_count: 2,
-                best_time_seconds: Some(90),
-                total_time_seconds: 210,
-                total_hints_used: 3,
+                completed_count: 1,
+                timed_out_count: 1,
+                best_time_seconds: Some(120),
+                total_time_seconds: 420,
+                total_hints_used: 1,
             }]
         );
     }
@@ -653,21 +946,28 @@ mod tests {
     #[test]
     fn refuses_snapshots_with_invalid_grid_shapes_or_locked_history_moves() {
         let store = GameStore::in_memory().expect("store should initialize");
-        let mut snapshot = valid_snapshot();
+        let mut snapshot = valid_snapshot("classic");
         snapshot.entries.pop();
         assert!(matches!(
             store.save_active_game(&snapshot),
             Err(StoreError::InvalidSnapshot(_))
         ));
 
-        let mut snapshot = valid_snapshot();
+        let mut snapshot = valid_snapshot("classic");
         snapshot.mode = "killer".to_owned();
         assert!(matches!(
             store.save_active_game(&snapshot),
             Err(StoreError::InvalidSnapshot(_))
         ));
 
-        let mut snapshot = valid_snapshot();
+        let mut timed = valid_snapshot("timed");
+        timed.time_limit_seconds = Some(123);
+        assert!(matches!(
+            store.save_active_game(&timed),
+            Err(StoreError::InvalidSnapshot(_))
+        ));
+
+        let mut snapshot = valid_snapshot("classic");
         let given_index = snapshot
             .puzzle
             .iter()
@@ -707,7 +1007,11 @@ mod tests {
             .expect("TypeScript GameMoveSnapshot export should succeed");
         ActiveGameSnapshot::export(&ts_rs::Config::default())
             .expect("TypeScript snapshot export should succeed");
-        ClassicDifficultyStatDto::export(&ts_rs::Config::default())
+        GameModeStatDto::export(&ts_rs::Config::default())
             .expect("TypeScript stats DTO export should succeed");
+        DailyArchiveEntryDto::export(&ts_rs::Config::default())
+            .expect("TypeScript DailyArchiveEntryDto export should succeed");
+        DailySummaryDto::export(&ts_rs::Config::default())
+            .expect("TypeScript DailySummaryDto export should succeed");
     }
 }

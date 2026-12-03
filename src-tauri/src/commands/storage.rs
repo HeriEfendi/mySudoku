@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::commands::error::IpcErrorDto;
-use crate::storage::{ActiveGameSnapshot, ClassicDifficultyStatDto, GameStore};
+use crate::storage::{ActiveGameSnapshot, GameModeStatDto, GameStore};
 
 #[tauri::command]
 pub fn save_active_game(
@@ -37,20 +37,28 @@ pub fn set_theme_preference(theme: String, store: State<'_, GameStore>) -> Resul
 }
 
 #[tauri::command]
-pub fn record_classic_completion(
+pub fn record_game_result(
+    mode: String,
     difficulty: String,
+    solved: bool,
+    timed_out: bool,
     elapsed_seconds: u32,
     hints_used: u16,
     store: State<'_, GameStore>,
 ) -> Result<(), IpcErrorDto> {
     store
-        .record_classic_completion(&difficulty, elapsed_seconds, hints_used)
+        .record_game_result(
+            &mode,
+            &difficulty,
+            solved,
+            timed_out,
+            elapsed_seconds,
+            hints_used,
+        )
         .map_err(IpcErrorDto::from)
 }
 
 #[tauri::command]
-pub fn load_classic_stats(
-    store: State<'_, GameStore>,
-) -> Result<Vec<ClassicDifficultyStatDto>, IpcErrorDto> {
-    store.load_classic_stats().map_err(IpcErrorDto::from)
+pub fn load_game_stats(store: State<'_, GameStore>) -> Result<Vec<GameModeStatDto>, IpcErrorDto> {
+    store.load_game_stats().map_err(IpcErrorDto::from)
 }

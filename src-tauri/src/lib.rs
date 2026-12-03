@@ -30,6 +30,8 @@ pub fn run() {
             commands::classic::evaluate_classic_board,
             commands::classic::request_classic_hint,
             commands::classic::create_random_seed,
+            commands::daily::open_daily_challenge,
+            commands::daily::load_daily_summary,
             commands::killer::generate_killer_unique_puzzle,
             commands::killer::generate_killer_rated_puzzle,
             commands::cancel_generation,
@@ -38,8 +40,8 @@ pub fn run() {
             commands::storage::delete_active_game,
             commands::storage::get_theme_preference,
             commands::storage::set_theme_preference,
-            commands::storage::record_classic_completion,
-            commands::storage::load_classic_stats
+            commands::storage::record_game_result,
+            commands::storage::load_game_stats
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

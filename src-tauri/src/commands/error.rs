@@ -3,7 +3,7 @@ use serde::Serialize;
 use crate::commands::RegistryError;
 use crate::domain::classic_game::BoardValidationError;
 use crate::domain::classic_rating::{ClassicDifficulty, RatedGenerationError, RatingError};
-use crate::domain::daily_seed::DailySeedError;
+use crate::domain::daily_seed::{DailyGenerationError, DailySeedError};
 use crate::domain::killer::{
     KillerDifficulty, KillerGenerationError, KillerRatingError, KillerSolveError,
 };
@@ -274,6 +274,16 @@ impl From<DailySeedError> for IpcErrorDto {
                 "Tanggal harian harus memakai format YYYY-MM-DD yang valid.",
                 false,
             ),
+            DailySeedError::DateBeforeRelease => Self::new(
+                IpcErrorCode::InvalidInput,
+                "Tanggal berada sebelum hari rilis pertama Daily Challenge.",
+                false,
+            ),
+            DailySeedError::FutureDate => Self::new(
+                IpcErrorCode::InvalidInput,
+                "Tanggal mendatang belum tersedia untuk dimainkan.",
+                false,
+            ),
             DailySeedError::InvalidMode => Self::new(
                 IpcErrorCode::InvalidInput,
                 "Mode permainan untuk seed harian tidak dikenal.",
@@ -284,6 +294,15 @@ impl From<DailySeedError> for IpcErrorDto {
                 "Versi generator untuk seed harian tidak valid.",
                 false,
             ),
+        }
+    }
+}
+
+impl From<DailyGenerationError> for IpcErrorDto {
+    fn from(error: DailyGenerationError) -> Self {
+        match error {
+            DailyGenerationError::Seed(err) => err.into(),
+            DailyGenerationError::Generation(err) => err.into(),
         }
     }
 }
