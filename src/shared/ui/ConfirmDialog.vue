@@ -6,6 +6,7 @@ const props = withDefaults(
     open: boolean
     title: string
     message: string
+    icon?: string
     confirmLabel?: string
     cancelLabel?: string
     danger?: boolean
@@ -77,6 +78,7 @@ function handleCancel(event: Event) {
     @close="handleClose"
   >
     <h1 :id="titleId" class="dialog-title">{{ title }}</h1>
+    <span v-if="icon" class="dialog-icon" aria-hidden="true">{{ icon }}</span>
     <p :id="descId" class="dialog-message">{{ message }}</p>
     <form method="dialog" class="dialog-actions">
       <button type="submit" value="cancel" class="btn-secondary" autofocus>
@@ -110,6 +112,8 @@ function handleCancel(event: Event) {
   font-size: 1.1rem;
   font-weight: 750;
 }
+
+.dialog-icon { display: block; margin: 0 0 .45rem; font-size: 2rem; }
 
 .dialog-message {
   margin: 0 0 1.2rem;

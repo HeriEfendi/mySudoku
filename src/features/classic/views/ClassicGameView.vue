@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ActionToolbar from '../../../shared/ui/ActionToolbar.vue'
 import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
+import GameResultDialog from '../../../shared/ui/GameResultDialog.vue'
 import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
 import GameTimer from '../../../shared/ui/GameTimer.vue'
 import NumberPad from '../../../shared/ui/NumberPad.vue'
@@ -24,16 +25,31 @@ const game = useClassicGame()
 
 const showHintConfirm = ref(false)
 const showRestartConfirm = ref(false)
+const showSurrenderConfirm = ref(false)
 const pendingDifficulty = ref<ClassicDifficulty | null>(null)
+const pendingRestartMode = ref<string | null>(null)
 const countdownSeconds = ref<number | null>(null)
 let countdownHandle: ReturnType<typeof setInterval> | null = null
 
 const difficultyLabel = computed(() =>
   classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
 )
+const currentMode = computed(() => game.activeSnapshot.value?.mode ?? (typeof route.query.mode === 'string' ? route.query.mode : 'classic'))
+const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
+  const snapshot = game.activeSnapshot.value
+  if (snapshot?.timedOut) return 'timeout'
+  if (snapshot && game.entries.value.every((value, index) => value === snapshot.solution[index])) return 'win'
+  return 'surrender'
+})
 
 function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.value) {
   if (game.isGenerating.value) return
+  if (currentMode.value !== 'classic') {
+    pendingRestartMode.value = currentMode.value
+    if (game.isUnfinishedGame.value) showRestartConfirm.value = true
+    else confirmNewGame()
+    return
+  }
   if (game.isUnfinishedGame.value) {
     pendingDifficulty.value = difficulty
     showRestartConfirm.value = true
@@ -43,6 +59,13 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
 }
 
 function confirmNewGame() {
+  if (pendingRestartMode.value) {
+    const mode = pendingRestartMode.value
+    pendingRestartMode.value = null
+    showRestartConfirm.value = false
+    void router.push(mode === 'daily' ? '/daily' : '/timed')
+    return
+  }
   const target = pendingDifficulty.value ?? game.selectedDifficulty.value
   showRestartConfirm.value = false
   pendingDifficulty.value = null
@@ -52,7 +75,19 @@ function confirmNewGame() {
 function cancelNewGame() {
   showRestartConfirm.value = false
   pendingDifficulty.value = null
+  pendingRestartMode.value = null
 }
+
+function confirmSurrender() {
+  showSurrenderConfirm.value = false
+  const snapshot = game.activeSnapshot.value
+  if (!snapshot || game.completed.value) return
+  game.completed.value = true
+  snapshot.completed = true
+  game.persistSnapshot()
+}
+
+function cancelSurrender() { showSurrenderConfirm.value = false }
 
 function requestHintWithConfirm() {
   if (!game.canHint.value || game.isGenerating.value) return
@@ -150,7 +185,7 @@ onBeforeUnmount(() => {
   <div class="classic-page">
     <section class="game-topbar">
       <div class="mode-meta">
-        <span class="mode-pill">Classic</span>
+        <span class="mode-pill">{{ currentMode === 'daily' ? 'Daily Challenge' : currentMode === 'timed' ? 'Tantangan Waktu' : 'Classic' }}</span>
         <strong v-if="game.hasActiveGame.value" class="difficulty-badge">
           {{ difficultyLabel }}
         </strong>
@@ -197,7 +232,7 @@ onBeforeUnmount(() => {
 
     <section v-if="game.completed.value" class="completion-card" aria-label="Ringkasan selesai">
       <div>
-        <h2>{{ game.activeSnapshot.value?.timedOut ? 'Waktu tantangan habis' : `Puzzle ${difficultyLabel} selesai` }}</h2>
+        <h2>{{ resultType === 'timeout' ? 'Waktu tantangan habis' : resultType === 'win' ? 'Puzzle selesai' : 'Permainan dihentikan' }}</h2>
         <p>
           Waktu: <strong>{{ formatDuration(game.elapsedSeconds.value) }}</strong> · Petunjuk:
           <strong>{{ game.hintsUsed.value }}</strong>
@@ -251,6 +286,7 @@ onBeforeUnmount(() => {
             Pilih tingkat kesulitan. Puzzle dibuat lokal dengan verifikasi solusi unik.
           </p>
           <DifficultyPicker
+            v-if="currentMode === 'classic'"
             v-model="game.selectedDifficulty.value"
             :options="CLASSIC_DIFFICULTY_OPTIONS"
             :disabled="game.isGenerating.value"
@@ -268,9 +304,18 @@ onBeforeUnmount(() => {
                 game.isGenerating.value
                   ? 'Membuat puzzle…'
                   : game.hasActiveGame.value
-                    ? 'Mulai permainan baru'
+                    ? 'Mulai ulang'
                     : 'Mulai bermain'
               }}
+            </button>
+            <button
+              v-if="game.isUnfinishedGame.value"
+              type="button"
+              class="secondary-button"
+              :disabled="game.isGenerating.value"
+              @click="showSurrenderConfirm = true"
+            >
+              Menyerah
             </button>
             <button
               v-if="game.isGenerating.value"
@@ -309,13 +354,34 @@ onBeforeUnmount(() => {
 
     <ConfirmDialog
       :open="showRestartConfirm"
-      title="Mulai permainan baru?"
-      message="Permainan Classic saat ini belum selesai. Progres yang belum selesai akan digantikan dengan puzzle baru."
+      :title="currentMode === 'classic' ? 'Mulai ulang permainan?' : 'Mulai tantangan baru?'"
+      :message="`Permainan ${currentMode} saat ini belum selesai. Progres yang belum selesai akan digantikan.`"
       confirm-label="Mulai baru"
       cancel-label="Lanjut main"
       :danger="true"
       @confirm="confirmNewGame"
       @cancel="cancelNewGame"
+    />
+
+    <ConfirmDialog
+      :open="showSurrenderConfirm"
+      icon="🏳️"
+      title="Menyerah dari permainan?"
+      message="Permainan akan dihentikan dan progres saat ini disimpan. Kamu tidak akan dicatat sebagai pemenang."
+      confirm-label="Ya, menyerah"
+      cancel-label="Lanjut bermain"
+      :danger="true"
+      @confirm="confirmSurrender"
+      @cancel="cancelSurrender"
+    />
+
+    <GameResultDialog
+      :open="game.completed.value"
+      :result="resultType"
+      :time="formatDuration(game.elapsedSeconds.value)"
+      :hints="game.hintsUsed.value"
+      @new-game="requestNewGame()"
+      @dismiss="() => undefined"
     />
   </div>
 </template>

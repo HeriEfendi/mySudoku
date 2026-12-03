@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { isTauri } from '@tauri-apps/api/core'
 import { AppIpcError } from '../../../shared/api/ipcError'
+import { recordGameResult } from '../../timed/api/timedChallenge'
 import {
   cancelGeneration,
   evaluateClassicBoard,
@@ -36,6 +37,7 @@ vi.mock('../api/gameStorage', () => ({
   recordClassicCompletion: vi.fn<typeof recordClassicCompletion>(),
   saveActiveGame: vi.fn<typeof saveActiveGame>(),
 }))
+vi.mock('../../timed/api/timedChallenge', () => ({ recordGameResult: vi.fn() }))
 
 const SOLUTION = Array.from(
   '534678912672195348198342567859761423426853791713924856961537284287419635345286179',
@@ -209,9 +211,14 @@ describe('ClassicGameView', () => {
     }
 
     expect(wrapper.find('.completion-card').exists()).toBe(true)
+    expect(wrapper.get('.result-dialog').text()).toContain('Selamat, kamu berhasil!')
+    expect(wrapper.find('.result-dialog svg').exists()).toBe(true)
     expect(wrapper.get('.hint-counter').text()).toContain('2')
     expect(recordClassicCompletion).toHaveBeenCalledWith('easy', expect.any(Number), 2)
     expect(wrapper.get('[data-cell-index="2"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('.result-dialog .primary-button').trigger('click')
+    await flushPromises()
+    expect(startClassicGame).toHaveBeenCalledTimes(2)
   })
 
   it('requires confirmation before replacing an unfinished game and recovers corrupt storage', async () => {
@@ -238,5 +245,31 @@ describe('ClassicGameView', () => {
     await wrapper.findAll('dialog')[1]!.trigger('close')
     await flushPromises()
     expect(startClassicGame).toHaveBeenCalledTimes(2)
+  })
+
+  it('confirms surrender, persists an ended snapshot, and does not record a win or timeout', async () => {
+    const wrapper = await mountClassicView()
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('.side-panel button.secondary-button').trigger('click')
+    const surrenderDialog = wrapper.findAll('dialog').find((dialog) => dialog.text().includes('Menyerah dari permainan'))!
+    expect(surrenderDialog.text()).toContain('🏳️')
+    surrenderDialog.element.returnValue = 'cancel'
+    await surrenderDialog.trigger('close')
+    await flushPromises()
+    expect(wrapper.get('[data-cell-index="2"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('.side-panel button.secondary-button').trigger('click')
+    const confirmation = wrapper.findAll('dialog').find((dialog) => dialog.text().includes('Menyerah dari permainan'))!
+    confirmation.element.returnValue = 'confirm'
+    await confirmation.trigger('close')
+    await flushPromises()
+
+    expect(wrapper.get('.result-dialog').text()).toContain('Permainan dihentikan')
+    expect(wrapper.get('[data-cell-index="2"]').attributes('disabled')).toBeDefined()
+    expect(saveActiveGame).toHaveBeenCalledWith(expect.objectContaining({ completed: true, timedOut: false }))
+    expect(recordClassicCompletion).not.toHaveBeenCalled()
+    expect(recordGameResult).not.toHaveBeenCalled()
   })
 })
