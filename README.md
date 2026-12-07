@@ -1,26 +1,27 @@
 # mySudoku
 
-Aplikasi Sudoku offline-first untuk Android dan desktop. Spesifikasi produk ada di [PRD.md](./PRD.md), daftar progres di [IMPLEMENTATION_CHECKLIST.md](./IMPLEMENTATION_CHECKLIST.md), dan pedoman AI/developer di [AGENTS.md](./AGENTS.md).
+Aplikasi Sudoku offline-first untuk Android, Windows, Linux, dan macOS menggunakan **Tauri v2**, **Vue 3**, **TypeScript**, dan **Vite**. Spesifikasi produk ada di [PRD.md](./PRD.md), daftar progres di [IMPLEMENTATION_CHECKLIST.md](./IMPLEMENTATION_CHECKLIST.md), dan pedoman AI/developer di [AGENTS.md](./AGENTS.md).
 
-Metode rating: [Classic](./src-tauri/CLASSIC_RATING.md) dan [Killer](./src-tauri/KILLER_RATING.md).
+Metode rating logika: [Classic](./src-tauri/CLASSIC_RATING.md) dan [Killer](./src-tauri/KILLER_RATING.md).
 
 ## Status
 
-Implementasi sedang berjalan pada Tahap 0. Kode aplikasi berada langsung di root (`src/` dan `src-tauri/`), tanpa folder `frontend/`.
-
-Struktur frontend ditetapkan ke tiga lapisan:
+Implementasi fitur inti **Tahap 0–4** sudah aktif:
 - `src/app/`: app shell (`AppShell.vue`) dan komposisi root (`App.vue`, `router/`).
-- `src/shared/`: komponen dan utilitas bersama lintas fitur (`api/` untuk kontrak `IpcErrorDto` & wrapper error IPC, `ui/` untuk `SudokuBoard`, `SudokuCell`, `NumberPad`, dan `window/` untuk kontrol/geometri jendela desktop).
-- `src/features/`: modul fitur (`classic/` dan `killer/` aktif pada Tahap 0; fitur `daily/`, `timed/`, `collections/`, `tournament/`, `stats/`, dan `settings/` ditambahkan saat tahap masing-masing dikerjakan).
+- `src/shared/`: komponen UI bersama (`SudokuBoard`, `SudokuCell`, `NumberPad`, `ActionToolbar`, `ConfirmDialog`, `GameResultDialog`, `StatusBanner`, `DifficultyPicker`, `GameTimer`, `ThemeSelector`), wrapper error IPC (`api/`), tema (`theme/`), timer lintas platform (`timer/`), dan kontrol/geometri jendela desktop (`window/`).
+- `src/features/`: modul fitur `home`, `classic`, `killer`, `daily`, `timed`, `collections`, `cityAdventure`, `tournament`, `stats`, dan `settings`.
+- `src-tauri/src/`: domain core murni (`domain/`), Tauri commands tipis (`commands/`), dan penyimpanan SQLite lokal dengan migrasi (`storage/`).
 
-Generator Classic dan Killer seeded memiliki rating yang menargetkan tingkat dan pemeriksaan solusi unik; seed kandidat dapat dipakai untuk reproduksi. Laboratorium internal menyediakan pilihan tingkat, seed acak perangkat, pembatalan generasi, dan kontrol jendela desktop. Penyimpanan progres SQLite saat ini hanya mendukung Classic; layar laboratorium bukan UI produk final.
+## Prasyarat, versi minimum, installer, dan batasan platform
 
-## Prasyarat
+| Platform | Target OS minimum (acuan Tauri v2) | Toolchain & dependensi | Format installer / paket | Batasan fitur |
+| --- | --- | --- | --- | --- |
+| **Linux** *(terverifikasi)* | Distro Linux modern dengan GTK 3 & WebKitGTK 4.1 | Node.js `^22.18.0` / `>=24.12.0`, Rust `>=1.92`, `webkit2gtk-4.1`, `gtk3`, `librsvg` | Binary ELF (`--no-bundle`), `.deb`, `.rpm`, `.AppImage` | **Selalu di atas** bergantung pada WM/compositor (teruji pada X11/X-Cinnamon; jika ditolak, UI menampilkan error jujur) |
+| **Windows** | Windows 10 / 11 (WebView2) | Node.js, Rust `stable`, MSVC Build Tools, WebView2 | `.msi` (WiX) / `.exe` (NSIS) | Belum diverifikasi pada host Windows |
+| **macOS** | macOS 10.15+ (WKWebView) | Node.js, Rust `stable`, Xcode Command Line Tools | `.app` / `.dmg` | Belum diverifikasi pada host macOS |
+| **Android** | Android 7.0+ (API 24+, standar Tauri v2) | Android Studio/SDK, Android NDK, JDK 17+, target Rust Android (`aarch64`, `armv7`, `i686`, `x86_64`) | `.apk` / `.aab` | Kontrol jendela desktop (`Selalu di atas`, maximize, fullscreen) disembunyikan & izin `core:window` dibatasi hanya ke desktop; timer dijeda saat masuk latar |
 
-- Node.js `^22.18.0` atau `>=24.12.0` dan npm.
-- Rust stable.
-- Linux desktop: WebKitGTK 4.1, GTK 3, dan librsvg.
-- Android: Android Studio/SDK, Android NDK, JDK, serta target Rust Android yang diperlukan Tauri. Versi OS/toolchain minimum untuk rilis belum ditetapkan.
+> **Catatan izin Tauri:** Izin minimum lintas platform ditempatkan di `src-tauri/capabilities/default.json`, sedangkan izin kontrol jendela (`core:window:allow-*`) dipisah ke `src-tauri/capabilities/desktop-window.json` dengan cakupan platform `["linux", "macOS", "windows"]`.
 
 ## Development
 
@@ -29,28 +30,34 @@ npm install
 npm run tauri:dev
 ```
 
-Jalankan frontend di browser untuk pekerjaan UI saja:
+Untuk pekerjaan UI tanpa backend native Rust:
 
 ```sh
 npm run dev
 ```
 
-Perintah generator memakai Tauri IPC; browser biasa tidak memiliki backend native tersebut.
+*(Perintah generator, penyimpanan SQLite, dan kontrol jendela desktop memakai Tauri IPC dan tidak aktif di browser biasa.)*
 
-## Test dan pemeriksaan
+## Test, lint, sinkronisasi DTO, dan benchmark
 
 ```sh
-npm run test:unit -- --run
 npm run lint
 npm run build
+npm run test:unit -- --run
 ```
 
-Tes Rust domain:
+Pemeriksaan Rust, domain, dan generator:
 
 ```sh
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
-cargo check --manifest-path src-tauri/Cargo.toml
+```
+
+Sinkronisasi binding DTO Rust → TypeScript (`ts-rs`):
+
+```sh
+npm run sync:types
 ```
 
 Benchmark generator release di desktop:
@@ -63,16 +70,48 @@ MY_SUDOKU_KILLER_MAX_ATTEMPTS=200 \
 cargo run --manifest-path src-tauri/Cargo.toml --release --example generator_benchmark
 ```
 
-`MY_SUDOKU_BENCH_MODE` menerima `classic`, `killer`, atau `all`. Benchmark mencetak jumlah sukses/gagal, p50/p95, seed hasil, dan jumlah percobaan; gunakan perangkat target saat menetapkan batas produksi.
+`MY_SUDOKU_BENCH_MODE` menerima `classic`, `killer`, atau `all`.
 
 ## Build platform
 
-Jalankan build pada host/toolchain yang sesuai untuk setiap platform dan verifikasi output sebelum rilis.
+Jalankan pada host/toolchain masing-masing platform:
 
-```sh
-npm run tauri:build          # Linux, Windows, atau macOS pada host yang sesuai
-npm run tauri:android:init   # inisialisasi proyek native Android satu kali
-npm run tauri:android:build
-```
+- **Linux:**
+  ```sh
+  npm run tauri:build              # menghasilkan paket installer (.deb/.rpm/.AppImage jika bundler tersedia)
+  npm run tauri:build -- --no-bundle  # menghasilkan binary release di src-tauri/target/release/my-sudoku
+  ```
+- **Windows (pada Windows):**
+  ```sh
+  npm run tauri:build
+  ```
+- **macOS (pada macOS):**
+  ```sh
+  npm run tauri:build
+  ```
+- **Android (setelah Android SDK, NDK, JDK, dan target Rust Android terpasang):**
+  ```sh
+  rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+  npm run tauri:android:init   # inisialisasi proyek native Android satu kali
+  npm run tauri:android:build
+  ```
 
-Build Android/Windows/macOS dan smoke test lintas platform belum diverifikasi. Lengkapi prasyarat platform dan catat hasilnya di checklist sebelum menyatakan rilis siap.
+## Lokasi data lokal dan prosedur reset
+
+Semua progres, snapshot permainan aktif, arsip Daily, statistik lokal, progres Koleksi/Petualangan Kota/Turnamen, serta preferensi tema disimpan secara lokal di perangkat (tanpa akun atau server).
+
+- **Basis data SQLite** (`my_sudoku.sqlite`, di direktori `app_data_dir` Tauri berdasarkan identifier `com.mysudoku.desktop`):
+  - **Linux:** `~/.local/share/com.mysudoku.desktop/my_sudoku.sqlite`
+  - **Windows:** `%APPDATA%\com.mysudoku.desktop\my_sudoku.sqlite`
+  - **macOS:** `~/Library/Application Support/com.mysudoku.desktop/my_sudoku.sqlite`
+  - **Android:** direktori data privat aplikasi pada penyimpanan internal perangkat.
+- **Preferensi tampilan webview (`localStorage`):**
+  - Geometri jendela desktop (`my-sudoku.window-geometry.v1`) dan cache tema (`my-sudoku.theme-mode.v1`).
+
+### Prosedur reset data
+
+1. **Reset progres permainan Classic aktif dari aplikasi:** buka **Pengaturan** → pilih **Hapus progres Classic aktif**.
+2. **Pemulihan data rusak/skema tidak didukung:** jika snapshot atau data konten bermasalah, aplikasi menampilkan banner pemulihan dengan tombol **Hapus data rusak** / **Reset progres lokal**.
+3. **Reset penuh seluruh data aplikasi:**
+   - **Desktop:** tutup aplikasi, lalu hapus berkas `my_sudoku.sqlite` (beserta `-wal`/`-shm` jika ada) pada lokasi data di atas.
+   - **Android:** buka *Pengaturan sistem → Aplikasi → mySudoku → Penyimpanan → Hapus data / Hapus penyimpanan*.
