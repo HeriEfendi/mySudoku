@@ -15,13 +15,12 @@ import {
 } from '../api/classicGenerator'
 import type { GameMoveSnapshot } from '../api/GameMoveSnapshot'
 import {
+  SNAPSHOT_SCHEMA_VERSION,
   deleteActiveGame,
   loadActiveGame,
   recordClassicCompletion,
   saveActiveGame,
 } from '../api/gameStorage'
-
-const SNAPSHOT_SCHEMA_VERSION = 2
 
 function emptyNotes(): number[][] {
   return Array.from({ length: 81 }, () => [])
@@ -146,7 +145,10 @@ export function useClassicGame() {
 
     if (evaluation.isSolved) {
       completed.value = true
-      statusMessage.value = 'Selamat! Puzzle Classic berhasil diselesaikan.'
+      statusMessage.value =
+        base.mode === 'killer'
+          ? 'Selamat! Puzzle Killer berhasil diselesaikan.'
+          : 'Selamat! Puzzle berhasil diselesaikan.'
       persistSnapshot()
       if (recordStatsOnSolve && isTauri()) {
         try {
@@ -201,7 +203,15 @@ export function useClassicGame() {
       hydrateSnapshot(snapshot)
       await evaluateBoardState(false)
       if (!completed.value && !statusMessage.value) {
-        statusMessage.value = 'Permainan Classic sebelumnya dipulihkan.'
+        const modeLabel =
+          mode === 'killer'
+            ? 'Killer'
+            : mode === 'daily'
+              ? 'Daily'
+              : mode === 'timed'
+                ? 'Tantangan Waktu'
+                : 'Classic'
+        statusMessage.value = `Permainan ${modeLabel} sebelumnya dipulihkan.`
       }
     } catch (error) {
       const appError = toAppIpcError(error, 'Progres lokal gagal dipulihkan.')
@@ -212,12 +222,12 @@ export function useClassicGame() {
     }
   }
 
-  async function resetCorruptGame(): Promise<void> {
+  async function resetCorruptGame(mode = activeSnapshot.value?.mode ?? 'classic'): Promise<void> {
     errorMessage.value = ''
     try {
-      await deleteActiveGame('classic')
+      await deleteActiveGame(mode)
       needsStorageReset.value = false
-      statusMessage.value = 'Data permainan Classic yang bermasalah telah dihapus.'
+      statusMessage.value = 'Data permainan lokal yang bermasalah telah dihapus.'
     } catch (error) {
       errorMessage.value = toAppIpcError(error, 'Data permainan gagal dihapus.').message
     }

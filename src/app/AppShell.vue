@@ -34,6 +34,7 @@ withDefaults(
           <RouterLink to="/collections" class="nav-link" active-class="is-active">Koleksi</RouterLink>
           <RouterLink to="/cities" class="nav-link" active-class="is-active">Kota</RouterLink>
           <RouterLink to="/tournament" class="nav-link" active-class="is-active">Turnamen</RouterLink>
+          <RouterLink to="/stats" class="nav-link" active-class="is-active">Statistik</RouterLink>
           <RouterLink to="/settings" class="nav-link" active-class="is-active">Pengaturan</RouterLink>
         </nav>
 

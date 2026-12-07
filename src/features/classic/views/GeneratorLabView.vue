@@ -14,7 +14,7 @@ import {
   generateKillerRatedPuzzle,
   type KillerDifficulty,
 } from '../../killer/api/killerGenerator'
-import { deleteActiveGame, loadActiveGame, saveActiveGame } from '../api/gameStorage'
+import { SNAPSHOT_SCHEMA_VERSION, deleteActiveGame, loadActiveGame, saveActiveGame } from '../api/gameStorage'
 import type { ActiveGameSnapshot } from '../api/ActiveGameSnapshot'
 import type { GeneratedPuzzleDto } from '../api/GeneratedPuzzleDto'
 import type { RatedClassicPuzzleDto } from '../api/RatedClassicPuzzleDto'
@@ -71,7 +71,7 @@ function currentSnapshot(): ActiveGameSnapshot | null {
   if (mode.value !== 'classic' || !classic) return null
 
   return {
-    schemaVersion: 2,
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     mode: 'classic',
     puzzleId: classic.fingerprint,
     seed: classic.seed,

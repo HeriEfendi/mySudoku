@@ -9,6 +9,7 @@ import KillerGameView from '../features/killer/views/KillerGameView.vue'
 import CardCollectionView from '../features/collections/views/CardCollectionView.vue'
 import CityAdventureView from '../features/cityAdventure/views/CityAdventureView.vue'
 import TournamentView from '../features/tournament/views/TournamentView.vue'
+import StatsView from '../features/stats/views/StatsView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -34,6 +35,7 @@ const router = createRouter({
     { path: '/collections', name: 'collections', component: CardCollectionView },
     { path: '/cities', name: 'cities', component: CityAdventureView },
     { path: '/tournament', name: 'tournament', component: TournamentView },
+    { path: '/stats', name: 'stats', component: StatsView },
     {
       path: '/lab',
       name: 'generator-lab',

@@ -31,6 +31,7 @@ const game = useClassicGame()
 const showHintConfirm = ref(false)
 const showRestartConfirm = ref(false)
 const showSurrenderConfirm = ref(false)
+const resultDismissed = ref(false)
 const pendingDifficulty = ref<ClassicDifficulty | null>(null)
 const pendingRestartMode = ref<string | null>(null)
 const pendingSeed = ref<string | undefined>()
@@ -41,6 +42,29 @@ const difficultyLabel = computed(() =>
   classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
 )
 const currentMode = computed(() => game.activeSnapshot.value?.mode ?? (typeof route.query.mode === 'string' ? route.query.mode : 'classic'))
+const activeContentRoute = computed(() => {
+  const id = currentContentId()
+  if (id === CARD_COLLECTION_ID) return '/collections'
+  if (id === CITY_CAMPAIGN_PROGRESS_ID) return '/cities'
+  if (id === TOURNAMENT_PROGRESS_ID) return '/tournament'
+  return null
+})
+const modeLabel = computed(() => {
+  if (currentMode.value === 'daily') return 'Daily Challenge'
+  if (currentMode.value === 'timed') return 'Tantangan Waktu'
+  const id = currentContentId()
+  if (id === CARD_COLLECTION_ID) return 'Koleksi Kartu'
+  if (id === CITY_CAMPAIGN_PROGRESS_ID) return 'Petualangan Kota'
+  if (id === TOURNAMENT_PROGRESS_ID) return 'Turnamen Lokal'
+  return 'Classic'
+})
+const resultActionLabel = computed(() => {
+  const id = currentContentId()
+  if (id === CARD_COLLECTION_ID) return 'Kembali ke Koleksi'
+  if (id === CITY_CAMPAIGN_PROGRESS_ID) return 'Kembali ke Petualangan Kota'
+  if (id === TOURNAMENT_PROGRESS_ID) return 'Lanjut di Turnamen'
+  return 'Main puzzle baru'
+})
 const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
   const snapshot = game.activeSnapshot.value
   if (snapshot?.timedOut) return 'timeout'
@@ -49,9 +73,22 @@ const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
   return 'surrender'
 })
 
+function handleResultAction() {
+  if (activeContentRoute.value) {
+    void router.push(activeContentRoute.value)
+    return
+  }
+  requestNewGame()
+}
+
 function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.value, seed?: string) {
   if (game.isGenerating.value) return
-  const requestedSeed = seed ?? game.activeSnapshot.value?.seed ?? (typeof route.query.seed === 'string' ? route.query.seed : undefined)
+  const contentId = currentContentId()
+  const requestedSeed =
+    seed ??
+    (contentId
+      ? game.activeSnapshot.value?.seed ?? (typeof route.query.seed === 'string' ? route.query.seed : undefined)
+      : undefined)
   if (currentMode.value !== 'classic') {
     pendingRestartMode.value = currentMode.value
     if (game.isUnfinishedGame.value) showRestartConfirm.value = true
@@ -64,7 +101,8 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
     showRestartConfirm.value = true
     return
   }
-    void game.startNewGame(difficulty, requestedSeed, currentContentId(), currentContentItemId(), currentContentLevel())
+  resultDismissed.value = false
+  void game.startNewGame(difficulty, requestedSeed, contentId, currentContentItemId(), currentContentLevel())
 }
 
 function currentContentId(): string | undefined {
@@ -87,6 +125,7 @@ function confirmNewGame() {
     void router.push(mode === 'daily' ? '/daily' : '/timed')
     return
   }
+  resultDismissed.value = false
   const target = pendingDifficulty.value ?? game.selectedDifficulty.value
   showRestartConfirm.value = false
   pendingDifficulty.value = null
@@ -133,7 +172,14 @@ function cancelHint() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (showHintConfirm.value || showRestartConfirm.value) return
+  if (
+    showHintConfirm.value ||
+    showRestartConfirm.value ||
+    showSurrenderConfirm.value ||
+    (game.completed.value && !resultDismissed.value)
+  ) {
+    return
+  }
   const target = event.target as HTMLElement | null
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
 
@@ -186,7 +232,12 @@ onMounted(async () => {
         snapshot.timedOut = true
         game.completed.value = true
         game.persistSnapshot()
-        void recordGameResult(snapshot, false)
+        void recordGameResult(snapshot, false).catch((cause: unknown) => {
+          game.storageWarning.value = toAppIpcError(
+            cause,
+            'Hasil Tantangan Waktu gagal dicatat.',
+          ).message
+        })
       } else game.persistSnapshot()
     }, 1000)
   }
@@ -219,10 +270,22 @@ onMounted(async () => {
 })
 
 watch(() => game.completed.value, async (completed) => {
+  if (!completed) {
+    resultDismissed.value = false
+    return
+  }
   const snapshot = game.activeSnapshot.value
   const levelId = snapshot?.contentLevel
-  if (!completed || !snapshot || typeof levelId !== 'number' || !Number.isInteger(levelId) || snapshot.abandoned || snapshot.timedOut) return
+  if (!snapshot || typeof levelId !== 'number' || !Number.isInteger(levelId) || snapshot.timedOut) return
   try {
+    if (snapshot.contentId === TOURNAMENT_PROGRESS_ID && snapshot.contentItemId) {
+      const current = await loadContentProgress<TournamentProgress | null>(TOURNAMENT_PROGRESS_ID, null)
+      if (!current || current.runId !== snapshot.contentItemId) return
+      const solved = !snapshot.abandoned && game.entries.value.every((value, index) => value === snapshot.solution[index])
+      await saveContentProgress(TOURNAMENT_PROGRESS_ID, recordTournamentRound(current, levelId, solved, game.elapsedSeconds.value, game.hintsUsed.value))
+      return
+    }
+    if (snapshot.abandoned) return
     if (snapshot.contentId === CARD_COLLECTION_ID) {
       const current = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
       await saveContentProgress(CARD_COLLECTION_ID, markCollectionLevelComplete(current, levelId))
@@ -230,14 +293,9 @@ watch(() => game.completed.value, async (completed) => {
       const current = await loadContentProgress<CityCampaignProgress | null>(CITY_CAMPAIGN_PROGRESS_ID, null)
       if (!current) return
       await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel(current, snapshot.contentItemId, levelId))
-    } else if (snapshot.contentId === TOURNAMENT_PROGRESS_ID && snapshot.contentItemId) {
-      const current = await loadContentProgress<TournamentProgress | null>(TOURNAMENT_PROGRESS_ID, null)
-      if (!current || current.runId !== snapshot.contentItemId) return
-      const solved = !snapshot.abandoned && game.entries.value.every((value, index) => value === snapshot.solution[index])
-      await saveContentProgress(TOURNAMENT_PROGRESS_ID, recordTournamentRound(current, levelId, solved, game.elapsedSeconds.value, game.hintsUsed.value))
     }
   } catch (cause) {
-    game.storageWarning.value = toAppIpcError(cause, 'Progres Koleksi Kartu gagal disimpan.').message
+    game.storageWarning.value = toAppIpcError(cause, 'Progres konten lokal gagal disimpan.').message
   }
 }, { immediate: true })
 
@@ -252,7 +310,7 @@ onBeforeUnmount(() => {
   <div class="classic-page">
     <section class="game-topbar">
       <div class="mode-meta">
-        <span class="mode-pill">{{ currentMode === 'daily' ? 'Daily Challenge' : currentMode === 'timed' ? 'Tantangan Waktu' : 'Classic' }}</span>
+        <span class="mode-pill">{{ modeLabel }}</span>
         <strong v-if="game.hasActiveGame.value" class="difficulty-badge">
           {{ difficultyLabel }}
         </strong>
@@ -305,8 +363,8 @@ onBeforeUnmount(() => {
           <strong>{{ game.hintsUsed.value }}</strong>
         </p>
       </div>
-      <button type="button" class="primary-button" @click="requestNewGame()">
-        Main puzzle baru
+      <button type="button" class="primary-button" @click="handleResultAction()">
+        {{ resultActionLabel }}
       </button>
     </section>
 
@@ -443,12 +501,13 @@ onBeforeUnmount(() => {
     />
 
     <GameResultDialog
-      :open="game.completed.value"
+      :open="game.completed.value && !resultDismissed"
       :result="resultType"
       :time="formatDuration(game.elapsedSeconds.value)"
       :hints="game.hintsUsed.value"
-      @new-game="requestNewGame()"
-      @dismiss="() => undefined"
+      :action-label="resultActionLabel"
+      @new-game="handleResultAction()"
+      @dismiss="resultDismissed = true"
     />
   </div>
 </template>

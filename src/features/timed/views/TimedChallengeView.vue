@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
-import { saveActiveGame } from '../../classic/api/gameStorage'
+import { SNAPSHOT_SCHEMA_VERSION, saveActiveGame } from '../../classic/api/gameStorage'
 import { CLASSIC_DEFAULT_MAX_ATTEMPTS, CLASSIC_DIFFICULTY_OPTIONS, startClassicGame, type ClassicDifficulty } from '../../classic/api/classicGenerator'
 import type { ActiveGameSnapshot } from '../../classic/api/ActiveGameSnapshot'
 
@@ -23,7 +23,7 @@ async function start() {
     const generated = await startClassicGame(difficulty.value, CLASSIC_DEFAULT_MAX_ATTEMPTS, crypto.randomUUID())
     const limit = minutes.value * 60
     const snapshot: ActiveGameSnapshot = {
-      schemaVersion: 3, mode: 'timed', puzzleId: generated.fingerprint, seed: generated.seed,
+      schemaVersion: SNAPSHOT_SCHEMA_VERSION, mode: 'timed', puzzleId: generated.fingerprint, seed: generated.seed,
       generatorVersion: generated.generatorVersion, fingerprint: generated.fingerprint,
       difficulty: generated.difficulty, difficultyRating: generated.difficultyRating,
       highestTechnique: generated.highestTechnique, dailyDate: null, timeLimitSeconds: limit,
@@ -53,4 +53,4 @@ async function start() {
   </section>
 </template>
 
-<style scoped>.timed-card { display: grid; gap: 1rem; } fieldset { display: flex; gap: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-sm); }</style>
+<style scoped>.timed-card { display: grid; gap: 1rem; padding: clamp(1rem, 3vw, 1.45rem); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-card); } fieldset { display: flex; flex-wrap: wrap; gap: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-sm); } .primary-button { min-height: 2.8rem; padding: .55rem 1.15rem; border: 0; border-radius: var(--radius-sm); background: var(--color-accent); color: var(--color-accent-ink); font-weight: 700; }</style>

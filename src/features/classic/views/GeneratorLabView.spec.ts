@@ -23,11 +23,15 @@ vi.mock('../api/classicGenerator', () => ({
 vi.mock('../../killer/api/killerGenerator', () => ({
   generateKillerRatedPuzzle: vi.fn<typeof generateKillerRatedPuzzle>(),
 }))
-vi.mock('../api/gameStorage', () => ({
-  deleteActiveGame: vi.fn<typeof deleteActiveGame>(),
-  loadActiveGame: vi.fn<typeof loadActiveGame>(),
-  saveActiveGame: vi.fn<typeof saveActiveGame>(),
-}))
+vi.mock('../api/gameStorage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/gameStorage')>()
+  return {
+    ...actual,
+    deleteActiveGame: vi.fn<typeof deleteActiveGame>(),
+    loadActiveGame: vi.fn<typeof loadActiveGame>(),
+    saveActiveGame: vi.fn<typeof saveActiveGame>(),
+  }
+})
 
 const solution = Array.from(
   '534678912672195348198342567859761423426853791713924856961537284287419635345286179',

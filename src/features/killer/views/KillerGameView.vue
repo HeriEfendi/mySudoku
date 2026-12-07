@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { isTauri } from '@tauri-apps/api/core'
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { useClassicGame } from '../../classic/composables/useClassicGame'
 import type { ActiveGameSnapshot } from '../../classic/api/ActiveGameSnapshot'
+import { cancelGeneration, classicDifficultyLabel } from '../../classic/api/classicGenerator'
 import type { KillerCageDto } from '../api/KillerCageDto'
 import { findKillerConflicts } from '../domain/killerConflicts'
 import { generateKillerRatedPuzzle, type KillerDifficulty } from '../api/killerGenerator'
-import { saveActiveGame } from '../../classic/api/gameStorage'
+import { SNAPSHOT_SCHEMA_VERSION, saveActiveGame } from '../../classic/api/gameStorage'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
 import NumberPad from '../../../shared/ui/NumberPad.vue'
@@ -24,52 +25,120 @@ const game = useClassicGame()
 const difficulty = ref<KillerDifficulty>('easy')
 const cages = ref<KillerCageDto[]>([])
 const loading = ref(false)
+const isCancelling = ref(false)
 const error = ref('')
 const confirmReplace = ref(false)
 const confirmSurrender = ref(false)
+const showHintConfirm = ref(false)
+const resultDismissed = ref(false)
+let generationRequestId: string | null = null
 const options = [
   { value: 'easy', label: 'Mudah', hint: 'Single dasar' },
   { value: 'medium', label: 'Sedang', hint: 'Kombinasi kandang' },
   { value: 'hard', label: 'Sulit', hint: 'Deduksi lanjutan' },
   { value: 'expert', label: 'Ahli', hint: 'Teknik tingkat tinggi' },
 ]
-const conflicts = computed(() => [...new Set([...game.conflictingIndices.value, ...findKillerConflicts(game.entries.value, cages.value)])])
-const result = computed<'win' | 'surrender' | 'timeout'>(() => game.activeSnapshot.value?.timedOut ? 'timeout' : game.activeSnapshot.value?.abandoned ? 'surrender' : game.entries.value.every((v, i) => v === game.activeSnapshot.value?.solution[i]) ? 'win' : 'surrender')
+const killerConflicts = computed(() => findKillerConflicts(game.entries.value, cages.value))
+const conflicts = computed(() => [...new Set([...game.conflictingIndices.value, ...killerConflicts.value])])
+const statusText = computed(() => {
+  if (game.statusMessage.value) return game.statusMessage.value
+  if (killerConflicts.value.length > 0) {
+    return 'Ada konflik pada kandang Killer atau aturan baris, kolom, dan kotak 3×3.'
+  }
+  return ''
+})
+const result = computed<'win' | 'surrender' | 'timeout'>(() =>
+  game.activeSnapshot.value?.timedOut
+    ? 'timeout'
+    : game.activeSnapshot.value?.abandoned
+      ? 'surrender'
+      : game.entries.value.every((v, i) => v === game.activeSnapshot.value?.solution[i])
+        ? 'win'
+        : 'surrender',
+)
 
-function persist() { game.persistSnapshot() }
+function persist() {
+  if (game.hasActiveGame.value) {
+    game.persistSnapshot()
+  }
+}
 
 async function createGame() {
   if (!isTauri() || loading.value) return
   loading.value = true
+  isCancelling.value = false
   error.value = ''
+  resultDismissed.value = false
+  const requestId = crypto.randomUUID()
+  generationRequestId = requestId
   try {
     const bytes = crypto.getRandomValues(new Uint32Array(2))
     const seed = ((BigInt(bytes[0]!) << 32n) | BigInt(bytes[1]!)).toString()
-    const generated = await generateKillerRatedPuzzle(seed, difficulty.value, 200, crypto.randomUUID())
+    const generated = await generateKillerRatedPuzzle(seed, difficulty.value, 200, requestId)
     const snapshot: ActiveGameSnapshot = {
-      schemaVersion: 3, mode: 'killer', puzzleId: generated.fingerprint, seed: generated.seed,
-      generatorVersion: generated.generatorVersion, fingerprint: generated.fingerprint,
-      contentId: null, contentItemId: null, contentLevel: null,
-      difficulty: generated.difficulty, difficultyRating: generated.difficultyRating,
-      highestTechnique: generated.highestTechnique, dailyDate: null, timeLimitSeconds: null,
-      remainingSeconds: null, timedOut: false, killerCages: generated.cages,
-      puzzle: generated.puzzle, solution: generated.solution, entries: [...generated.puzzle],
-      notes: Array.from({ length: 81 }, () => []), elapsedSeconds: 0, hintsUsed: 0,
-      completed: false, abandoned: false, undoStack: [], redoStack: [],
+      schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+      mode: 'killer',
+      puzzleId: generated.fingerprint,
+      seed: generated.seed,
+      generatorVersion: generated.generatorVersion,
+      fingerprint: generated.fingerprint,
+      contentId: null,
+      contentItemId: null,
+      contentLevel: null,
+      difficulty: generated.difficulty,
+      difficultyRating: generated.difficultyRating,
+      highestTechnique: generated.highestTechnique,
+      dailyDate: null,
+      timeLimitSeconds: null,
+      remainingSeconds: null,
+      timedOut: false,
+      killerCages: generated.cages,
+      puzzle: generated.puzzle,
+      solution: generated.solution,
+      entries: [...generated.puzzle],
+      notes: Array.from({ length: 81 }, () => []),
+      elapsedSeconds: 0,
+      hintsUsed: 0,
+      completed: false,
+      abandoned: false,
+      undoStack: [],
+      redoStack: [],
     }
     await saveActiveGame(snapshot)
     cages.value = generated.cages
     game.hydrateSnapshot(snapshot)
     await router.replace('/killer')
-  } catch (cause) { error.value = toAppIpcError(cause, 'Generator Killer gagal membuat puzzle.').message }
-  finally { loading.value = false }
+  } catch (cause) {
+    const appError = toAppIpcError(cause, 'Generator Killer gagal membuat puzzle.')
+    if (appError.code === 'CANCELLED') {
+      game.statusMessage.value = 'Pembuatan puzzle Killer dibatalkan.'
+    } else {
+      error.value = appError.message
+    }
+  } finally {
+    loading.value = false
+    isCancelling.value = false
+    generationRequestId = null
+  }
+}
+
+async function cancelCurrentGeneration() {
+  if (!generationRequestId || isCancelling.value) return
+  isCancelling.value = true
+  try {
+    const cancelled = await cancelGeneration(generationRequestId)
+    if (!cancelled) isCancelling.value = false
+  } catch (cause) {
+    isCancelling.value = false
+    error.value = toAppIpcError(cause, 'Permintaan pembatalan gagal dikirim.').message
+  }
 }
 
 async function restore() {
   await game.restoreActiveGame('killer')
   cages.value = game.activeSnapshot.value?.killerCages ?? []
   if (game.activeSnapshot.value) difficulty.value = game.activeSnapshot.value.difficulty as KillerDifficulty
-  if (!game.hasActiveGame.value && isTauri()) await createGame()
+  if (!game.hasActiveGame.value && !game.errorMessage.value && isTauri()) await createGame()
 }
 
 function surrender() {
@@ -81,7 +150,25 @@ function surrender() {
   persist()
 }
 
+function requestHintWithConfirm() {
+  if (!game.canHint.value || loading.value) return
+  showHintConfirm.value = true
+}
+
+function confirmHint() {
+  showHintConfirm.value = false
+  void game.applyHint()
+}
+
 function handleKeydown(event: KeyboardEvent) {
+  if (
+    confirmReplace.value ||
+    confirmSurrender.value ||
+    showHintConfirm.value ||
+    (game.completed.value && !resultDismissed.value)
+  ) {
+    return
+  }
   const target = event.target as HTMLElement | null
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
@@ -91,10 +178,15 @@ function handleKeydown(event: KeyboardEvent) {
     return
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); void game.redo(); return }
+  if (event.ctrlKey || event.metaKey || event.altKey) return
   if (/^[1-9]$/.test(event.key)) { event.preventDefault(); void game.inputDigit(Number(event.key)); return }
-  if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); void game.eraseSelectedCell() }
-  if (event.key.toLowerCase() === 'n') game.toggleNotesMode()
+  if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); void game.eraseSelectedCell(); return }
+  if (event.key.toLowerCase() === 'n') { event.preventDefault(); game.toggleNotesMode() }
 }
+
+watch(() => game.completed.value, (completed) => {
+  if (!completed) resultDismissed.value = false
+})
 
 onMounted(() => { window.addEventListener('keydown', handleKeydown); void restore() })
 onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); persist() })
@@ -102,36 +194,126 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 
 <template>
   <main class="killer-page">
-    <header class="killer-header"><span class="mode-pill">Killer Sudoku</span><strong>{{ difficulty.toUpperCase() }}</strong><GameTimer :seconds="game.elapsedSeconds.value" :paused="game.isPausedByLifecycle.value" /></header>
-    <StatusBanner v-if="error || game.errorMessage.value" kind="error" :message="error || game.errorMessage.value" />
-    <p v-if="game.statusMessage.value" class="status-line">{{ game.statusMessage.value }}</p>
+    <header class="killer-header">
+      <div class="mode-meta">
+        <span class="mode-pill">Killer Sudoku</span>
+        <strong>{{ classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? difficulty) }}</strong>
+      </div>
+      <div class="meta-stats">
+        <GameTimer :seconds="game.elapsedSeconds.value" :paused="game.isPausedByLifecycle.value" />
+        <span class="hint-counter" :aria-label="`Petunjuk digunakan: ${game.hintsUsed.value}`">
+          Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
+        </span>
+      </div>
+    </header>
+    <StatusBanner
+      v-if="error || game.errorMessage.value"
+      kind="error"
+      :message="error || game.errorMessage.value"
+      :action-label="
+        game.needsStorageReset.value
+          ? 'Hapus data rusak & mulai ulang'
+          : !loading
+            ? 'Coba lagi'
+            : undefined
+      "
+      @action="game.needsStorageReset.value ? game.resetCorruptGame('killer') : createGame()"
+    />
+    <StatusBanner v-if="game.storageWarning.value" kind="error" :message="game.storageWarning.value" />
+    <StatusBanner v-if="statusText" :kind="game.completed.value ? 'success' : 'info'" :message="statusText" />
+    <section v-if="game.completed.value" class="completion-card" aria-label="Ringkasan selesai">
+      <div>
+        <h2>{{ result === 'win' ? 'Puzzle Killer selesai' : 'Permainan dihentikan' }}</h2>
+        <p>Waktu: <strong>{{ formatDuration(game.elapsedSeconds.value) }}</strong> · Petunjuk: <strong>{{ game.hintsUsed.value }}</strong></p>
+      </div>
+      <button type="button" class="primary-button" @click="createGame">Main puzzle baru</button>
+    </section>
     <section class="killer-layout">
       <div class="board-column">
-        <SudokuBoard :grid="game.entries.value" :initial-grid="game.initialGrid.value" :notes="game.notes.value" :selected-index="game.selectedIndex.value" :active-digit="game.activeDigit.value" :conflicting-indices="conflicts" :cages="cages" :disabled="!game.hasActiveGame.value || game.completed.value || loading" @select="game.selectCell" />
-        <ActionToolbar :can-undo="game.canUndo.value" :can-redo="game.canRedo.value" :can-erase="game.canErase.value" :notes-mode="game.notesMode.value" :can-hint="false" :disabled="game.completed.value || loading" @undo="game.undo" @redo="game.redo" @erase="game.eraseSelectedCell" @toggle-notes="game.toggleNotesMode" />
-        <NumberPad :counts="game.digitCounts.value" :active-digit="game.activeDigit.value" :disabled="game.completed.value || loading" @choose="game.inputDigit" />
+        <SudokuBoard
+          :grid="game.entries.value"
+          :initial-grid="game.initialGrid.value"
+          :notes="game.notes.value"
+          :selected-index="game.selectedIndex.value"
+          :active-digit="game.activeDigit.value"
+          :conflicting-indices="conflicts"
+          :wrong-indices="game.wrongIndices.value"
+          :cages="cages"
+          :disabled="!game.hasActiveGame.value || game.completed.value || loading"
+          @select="game.selectCell"
+        />
+        <ActionToolbar
+          :can-undo="game.canUndo.value"
+          :can-redo="game.canRedo.value"
+          :can-erase="game.canErase.value"
+          :notes-mode="game.notesMode.value"
+          :can-hint="game.canHint.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || loading"
+          @undo="game.undo"
+          @redo="game.redo"
+          @erase="game.eraseSelectedCell"
+          @toggle-notes="game.toggleNotesMode"
+          @hint="requestHintWithConfirm"
+        />
+        <NumberPad
+          :counts="game.digitCounts.value"
+          :active-digit="game.activeDigit.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || loading"
+          @choose="game.inputDigit"
+        />
       </div>
       <aside class="panel-card">
-        <h2>Puzzle Killer Baru</h2><p>Setiap kandang memiliki target jumlah dan tidak boleh mengulang angka.</p>
-        <DifficultyPicker v-model="difficulty" :options="options" aria-label="Pilih tingkat Killer" />
-        <button class="primary-button" type="button" :disabled="loading" @click="game.isUnfinishedGame.value ? confirmReplace = true : createGame()">{{ loading ? 'Membuat puzzle…' : 'Mulai puzzle baru' }}</button>
-        <button v-if="game.isUnfinishedGame.value" class="secondary-button" type="button" @click="confirmSurrender = true">Menyerah</button>
-        <p v-if="game.activeSnapshot.value">{{ game.activeSnapshot.value.highestTechnique }} · {{ formatDuration(game.elapsedSeconds.value) }}</p>
+        <h2>Puzzle Killer Baru</h2>
+        <p>Setiap kandang memiliki target jumlah dan tidak boleh mengulang angka.</p>
+        <DifficultyPicker v-model="difficulty" :options="options" :disabled="loading" aria-label="Pilih tingkat Killer" />
+        <button class="primary-button" type="button" :disabled="loading" @click="game.isUnfinishedGame.value ? confirmReplace = true : createGame()">
+          {{ loading ? 'Membuat puzzle…' : 'Mulai puzzle baru' }}
+        </button>
+        <button v-if="loading" class="secondary-button" type="button" :disabled="isCancelling" @click="cancelCurrentGeneration">
+          {{ isCancelling ? 'Membatalkan…' : 'Batalkan generasi' }}
+        </button>
+        <button v-if="game.isUnfinishedGame.value" class="secondary-button" type="button" :disabled="loading" @click="confirmSurrender = true">
+          Menyerah
+        </button>
+        <p v-if="game.activeSnapshot.value" class="meta-line">
+          {{ game.activeSnapshot.value.highestTechnique }} · {{ formatDuration(game.elapsedSeconds.value) }}
+        </p>
       </aside>
     </section>
+    <ConfirmDialog
+      :open="showHintConfirm"
+      title="Gunakan petunjuk?"
+      message="Satu sel kosong akan diisi dengan angka dari solusi dan penghitung petunjuk bertambah satu."
+      confirm-label="Pakai petunjuk"
+      cancel-label="Batal"
+      @confirm="confirmHint"
+      @cancel="showHintConfirm = false"
+    />
     <ConfirmDialog :open="confirmReplace" title="Ganti puzzle Killer?" message="Progres yang belum selesai akan diganti dengan puzzle baru." confirm-label="Mulai baru" cancel-label="Lanjut" :danger="true" @confirm="confirmReplace = false; void createGame()" @cancel="confirmReplace = false" />
     <ConfirmDialog :open="confirmSurrender" title="Menyerah dari Killer?" message="Permainan akan dihentikan dan tidak dihitung sebagai kemenangan." icon="🏳️" confirm-label="Menyerah" cancel-label="Lanjut" :danger="true" @confirm="surrender" @cancel="confirmSurrender = false" />
-    <GameResultDialog :open="game.completed.value" :result="result" :time="formatDuration(game.elapsedSeconds.value)" :hints="game.hintsUsed.value" @new-game="createGame" @dismiss="() => undefined" />
+    <GameResultDialog :open="game.completed.value && !resultDismissed" :result="result" :time="formatDuration(game.elapsedSeconds.value)" :hints="game.hintsUsed.value" @new-game="createGame" @dismiss="resultDismissed = true" />
   </main>
 </template>
 
 <style scoped>
 .killer-page { display: grid; gap: 1rem; }
-.killer-header { display: flex; align-items: center; gap: .75rem; }
-.killer-layout { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(16rem,.8fr); gap: 1rem; align-items: start; }
-.board-column,.panel-card { display: grid; gap: .8rem; }
-.board-column { justify-items: center; padding: 1rem; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
+.killer-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.mode-meta, .meta-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.hint-counter { padding: .35rem .65rem; border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-ink-muted); font-size: .85rem; }
+.hint-counter strong { color: var(--color-ink); }
+.completion-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; border: 1px solid var(--color-accent); border-radius: var(--radius-lg); background: var(--color-accent-soft); }
+.completion-card h2 { margin: 0 0 .25rem; color: var(--color-accent); font-size: 1.15rem; }
+.completion-card p { margin: 0; color: var(--color-ink); }
+.killer-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(16rem, .8fr); gap: 1rem; align-items: start; }
+.board-column, .panel-card { display: grid; min-width: 0; gap: .8rem; }
+.board-column { justify-items: center; padding: clamp(.75rem, 2.5vw, 1.25rem); background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
 .panel-card { padding: 1rem; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
-.mode-pill { border-radius: 99px; padding: .3rem .7rem; background: var(--color-accent-soft); color: var(--color-accent); }
-@media (max-width: 760px) { .killer-layout { grid-template-columns: 1fr; } }
+.panel-card h2 { margin: 0; font-size: 1.05rem; }
+.panel-card p { margin: 0; color: var(--color-ink-muted); font-size: .88rem; }
+.meta-line { font-size: .8rem; }
+.mode-pill { border-radius: 99px; padding: .3rem .7rem; background: var(--color-accent-soft); color: var(--color-accent); font-size: .8rem; font-weight: 750; }
+.primary-button, .secondary-button { min-height: 2.75rem; padding: .55rem 1rem; border-radius: var(--radius-sm); font-weight: 700; }
+.primary-button { border: 0; background: var(--color-accent); color: var(--color-accent-ink); }
+.secondary-button { border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); }
+@media (max-width: 760px) { .killer-layout { grid-template-columns: minmax(0, 1fr); } }
 </style>

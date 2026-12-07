@@ -22,7 +22,7 @@ const illustration = computed(() => cityIllustrationUrl(props.city.id) ?? '')
     <div v-else class="art-placeholder" role="img" :aria-label="`Ilustrasi ${city.name} belum ditambahkan`">
       <span aria-hidden="true">✦</span>
       <strong>{{ city.landmark }}</strong>
-      <small>{{ city.name }} · SVG belum tersedia</small>
+      <small>{{ city.name }} · Ilustrasi belum tersedia</small>
     </div>
     <div class="piece-cover" aria-hidden="true">
       <span v-for="piece in 50" :key="piece" :class="{ 'is-open': revealed.has(piece - 1) }"></span>

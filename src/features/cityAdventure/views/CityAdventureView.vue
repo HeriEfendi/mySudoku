@@ -119,5 +119,6 @@ onMounted(initialize)
 .level-grid { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: .35rem; }
 .level-button { display: flex; justify-content: space-between; align-items: center; min-width: 0; aspect-ratio: 1; padding: .25rem; border: 1px solid var(--color-line); border-radius: .4rem; background: var(--color-surface); color: var(--color-ink); font-size: .82rem; }
 .level-button.is-complete { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
-@media (max-width: 760px) { .city-layout { grid-template-columns: 1fr; } .city-list { max-height: 14rem; grid-template-columns: repeat(2,minmax(0,1fr)); } .city-list .eyebrow { grid-column: 1/-1; } }
+@media (max-width: 760px) { .city-layout { grid-template-columns: minmax(0, 1fr); } .city-list { max-height: 14rem; grid-template-columns: repeat(2,minmax(0,1fr)); } .city-list .eyebrow { grid-column: 1/-1; } }
+@media (max-width: 480px) { .city-list { grid-template-columns: minmax(0, 1fr); } .level-grid { grid-template-columns: repeat(5,minmax(0,1fr)); } }
 </style>

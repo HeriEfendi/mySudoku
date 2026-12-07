@@ -2,6 +2,8 @@ import { invokeCommand } from '../../../shared/api/ipcError'
 import type { ActiveGameSnapshot } from './ActiveGameSnapshot'
 import type { GameModeStatDto } from '../../stats/api/GameModeStatDto'
 
+export const SNAPSHOT_SCHEMA_VERSION = 3
+
 export async function saveActiveGame(snapshot: ActiveGameSnapshot): Promise<void> {
   await invokeCommand<void>(
     'save_active_game',
@@ -32,8 +34,15 @@ export async function recordClassicCompletion(
   hintsUsed: number,
 ): Promise<void> {
   await invokeCommand<void>(
-    'record_classic_completion',
-    { difficulty, elapsedSeconds, hintsUsed },
+    'record_game_result',
+    {
+      mode: 'classic',
+      difficulty,
+      solved: true,
+      timedOut: false,
+      elapsedSeconds,
+      hintsUsed,
+    },
     'Statistik penyelesaian gagal disimpan.',
   )
 }

@@ -38,12 +38,16 @@ vi.mock('../api/classicGenerator', async (importOriginal) => {
     startClassicGame: vi.fn<typeof startClassicGame>(),
   }
 })
-vi.mock('../api/gameStorage', () => ({
-  deleteActiveGame: vi.fn<typeof deleteActiveGame>(),
-  loadActiveGame: vi.fn<typeof loadActiveGame>(),
-  recordClassicCompletion: vi.fn<typeof recordClassicCompletion>(),
-  saveActiveGame: vi.fn<typeof saveActiveGame>(),
-}))
+vi.mock('../api/gameStorage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/gameStorage')>()
+  return {
+    ...actual,
+    deleteActiveGame: vi.fn<typeof deleteActiveGame>(),
+    loadActiveGame: vi.fn<typeof loadActiveGame>(),
+    recordClassicCompletion: vi.fn<typeof recordClassicCompletion>(),
+    saveActiveGame: vi.fn<typeof saveActiveGame>(),
+  }
+})
 vi.mock('../../timed/api/timedChallenge', () => ({ recordGameResult: vi.fn<typeof recordGameResult>() }))
 vi.mock('../../collections/api/contentProgress', () => ({
   loadContentProgress: vi.fn<typeof loadContentProgress>(),
@@ -234,9 +238,15 @@ describe('ClassicGameView', () => {
     expect(wrapper.get('.hint-counter').text()).toContain('2')
     expect(recordClassicCompletion).toHaveBeenCalledWith('easy', expect.any(Number), 2)
     expect(wrapper.get('[data-cell-index="2"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('.result-dialog .primary-button').trigger('click')
+    expect(saveActiveGame).toHaveBeenCalledWith(expect.objectContaining({ schemaVersion: 3 }))
+    await wrapper.get('.result-dialog .secondary-button').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('.result-dialog').element as HTMLDialogElement).hasAttribute('open')).toBe(false)
+
+    await wrapper.get('.completion-card .primary-button').trigger('click')
     await flushPromises()
     expect(startClassicGame).toHaveBeenCalledTimes(2)
+    expect(startClassicGame).toHaveBeenLastCalledWith('easy', 1000, expect.any(String), undefined)
   })
 
   it('requires confirmation before replacing an unfinished game and recovers corrupt storage', async () => {
@@ -330,6 +340,23 @@ describe('ClassicGameView', () => {
     await flushPromises()
     expect(saveContentProgress).toHaveBeenCalledWith(TOURNAMENT_PROGRESS_ID, expect.objectContaining({
       results: [expect.objectContaining({ solved: true, score: 1500 }), null, null],
+    }))
+  })
+
+  it('records zero points for an abandoned tournament round', async () => {
+    const run = createTournamentProgress('77', 'easy')
+    vi.mocked(loadContentProgress).mockResolvedValueOnce(run)
+    const wrapper = await mountClassicView({ contentId: TOURNAMENT_PROGRESS_ID, contentItemId: run.runId, contentLevel: '1', seed: run.roundSeeds[0], start: '1', difficulty: 'easy' })
+    await flushPromises()
+
+    await wrapper.get('.side-panel button.secondary-button').trigger('click')
+    const confirmation = wrapper.findAll('dialog').find((dialog) => dialog.text().includes('Menyerah dari permainan'))!
+    confirmation.element.returnValue = 'confirm'
+    await confirmation.trigger('close')
+    await flushPromises()
+
+    expect(saveContentProgress).toHaveBeenCalledWith(TOURNAMENT_PROGRESS_ID, expect.objectContaining({
+      results: [expect.objectContaining({ solved: false, score: 0 }), null, null],
     }))
   })
 })

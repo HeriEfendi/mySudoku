@@ -37,11 +37,13 @@ const totalCompleted = computed(() =>
   stats.value.filter((item) => item.mode === 'classic').reduce((sum, item) => sum + item.completedCount, 0),
 )
 
-const upcomingModes = [
-  { title: 'Daily Challenge', stage: 'Tahap 2', desc: 'Satu puzzle harian deterministik & arsip tanggal.' },
-  { title: 'Tantangan Waktu', stage: 'Tahap 2', desc: 'Hitung mundur 5, 10, atau 15 menit.' },
-  { title: 'Killer Sudoku', stage: 'Tahap 3', desc: 'Papan 9×9 dengan kandang target jumlah.' },
-  { title: 'Koleksi, Petualangan Kota & Turnamen', stage: 'Tahap 4', desc: 'Kartu puzzle, 50 kota × 50 level, dan tiga ronde turnamen lokal.' },
+const modeShortcuts = [
+  { to: '/daily', title: 'Daily Challenge', tag: 'Harian', desc: 'Satu puzzle harian deterministik & arsip tanggal.' },
+  { to: '/timed', title: 'Tantangan Waktu', tag: 'Timer', desc: 'Hitung mundur 5, 10, atau 15 menit.' },
+  { to: '/killer', title: 'Killer Sudoku', tag: 'Kandang', desc: 'Papan 9×9 dengan kandang target jumlah.' },
+  { to: '/collections', title: 'Koleksi Kartu', tag: 'Set', desc: 'Sepuluh puzzle bertema dan hadiah ilustrasi orisinal.' },
+  { to: '/cities', title: 'Petualangan Kota', tag: '50×50', desc: '50 kota × 50 level dengan keping ilustrasi dan achievement.' },
+  { to: '/tournament', title: 'Turnamen Lokal', tag: '3 Ronde', desc: 'Tiga ronde Classic berurutan dengan skor dan medali lokal.' },
 ]
 
 async function refreshHome() {
@@ -166,7 +168,10 @@ onMounted(() => {
             <h3>Statistik Lokal</h3>
             <p>Total selesai: <strong>{{ totalCompleted }}</strong> puzzle Classic</p>
           </div>
-          <RouterLink class="inline-link" to="/settings">Pengaturan</RouterLink>
+          <div class="panel-links">
+            <RouterLink class="inline-link" to="/stats">Semua statistik</RouterLink>
+            <RouterLink class="inline-link" to="/settings">Pengaturan</RouterLink>
+          </div>
         </div>
 
         <ul v-if="stats.length > 0" class="stats-list">
@@ -184,22 +189,18 @@ onMounted(() => {
       </div>
 
       <div class="panel-card" aria-label="Mode permainan lainnya">
-        <h3>Mode Mendatang</h3>
-        <ul class="upcoming-list">
-          <li v-for="mode in upcomingModes" :key="mode.title">
-            <div>
-              <strong>{{ mode.title }}</strong>
-              <p>{{ mode.desc }}</p>
-            </div>
-            <span class="stage-tag">{{ mode.stage }}</span>
+        <h3>Mode Permainan</h3>
+        <ul class="mode-list">
+          <li v-for="mode in modeShortcuts" :key="mode.to">
+            <RouterLink class="mode-link-card" :to="mode.to">
+              <div>
+                <strong>{{ mode.title }}</strong>
+                <p>{{ mode.desc }}</p>
+              </div>
+              <span class="stage-tag">{{ mode.tag }}</span>
+            </RouterLink>
           </li>
         </ul>
-        <RouterLink class="primary-button" to="/daily">Buka Daily Challenge</RouterLink>
-        <RouterLink class="secondary-button" to="/timed">Tantangan Waktu</RouterLink>
-        <RouterLink class="secondary-button" to="/killer">Main Killer Sudoku</RouterLink>
-        <RouterLink class="secondary-button" to="/collections">Buka Koleksi Kartu</RouterLink>
-        <RouterLink class="secondary-button" to="/cities">Petualangan Kota</RouterLink>
-        <RouterLink class="secondary-button" to="/tournament">Turnamen Lokal</RouterLink>
       </div>
     </section>
 
@@ -317,7 +318,7 @@ onMounted(() => {
 }
 
 .stats-list,
-.upcoming-list {
+.mode-list {
   display: grid;
   gap: 0.65rem;
   margin: 0;
@@ -326,21 +327,34 @@ onMounted(() => {
 }
 
 .stats-list li,
-.upcoming-list li {
+.mode-link-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.6rem 0.75rem;
+  padding: 0.65rem 0.8rem;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   background: var(--color-canvas);
+  color: var(--color-ink);
+  text-decoration: none;
 }
 
-.upcoming-list p {
+.mode-link-card:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.mode-list p {
   margin: 0.15rem 0 0;
   color: var(--color-ink-muted);
   font-size: 0.8rem;
+}
+
+.panel-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 
 .stage-tag {
