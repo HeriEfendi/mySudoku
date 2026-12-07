@@ -8,6 +8,7 @@ import {
   CLASSIC_DEFAULT_MAX_ATTEMPTS,
   cancelGeneration,
   evaluateClassicBoard,
+  generateClassicRatedPuzzle,
   requestClassicHint,
   startClassicGame,
   type ClassicDifficulty,
@@ -238,12 +239,9 @@ export function useClassicGame() {
     generationRequestId = requestId
 
     try {
-      const generated = await startClassicGame(
-        difficulty,
-        CLASSIC_DEFAULT_MAX_ATTEMPTS,
-        requestId,
-        seed,
-      )
+      const generated = contentId && seed
+        ? await generateClassicRatedPuzzle(seed, difficulty, CLASSIC_DEFAULT_MAX_ATTEMPTS, requestId)
+        : await startClassicGame(difficulty, CLASSIC_DEFAULT_MAX_ATTEMPTS, requestId, seed)
       const snapshot: ActiveGameSnapshot = {
         schemaVersion: SNAPSHOT_SCHEMA_VERSION,
         mode: 'classic',

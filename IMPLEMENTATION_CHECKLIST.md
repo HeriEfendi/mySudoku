@@ -2,7 +2,7 @@
 
 Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber kebenaran untuk perilaku dan ruang lingkup; checklist ini membantu membagi pekerjaan dan menjaga konteks antar sesi AI.
 
-**Status:** Tahap 1 — MVP Classic diimplementasikan (verifikasi unit/integrasi/build Linux lulus; smoke test GUI & Android menunggu)  
+**Status:** Tahap 4 — Koleksi Kartu, Petualangan Kota, dan Turnamen telah diimplementasikan; uji otomatis lulus. Tinjauan roster kota dan smoke test manual masih menunggu.
 **Versi PRD acuan:** 1.2  
 **Terakhir diperbarui:** 3 Desember 2026
 
@@ -153,31 +153,32 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 
 ### Koleksi Kartu
 
-- [ ] Bundel sedikitnya satu paket Koleksi Kartu dengan minimal 10 puzzle.
-- [ ] Buat ilustrasi dan teks orisinal; hadiahkan kartu saat seluruh set selesai.
-- [ ] Simpan progres unlock secara lokal dan tampilkan progres pada layar koleksi.
+- [x] Bundel sedikitnya satu paket Koleksi Kartu dengan minimal 10 puzzle. *(10 seed recipe/difficulty offline; generator membuat puzzle saat dipilih.)*
+- [x] Buat ilustrasi dan teks orisinal; hadiahkan kartu saat seluruh set selesai. *(Hadiah ilustrasi vektor “Penjaga Pola”.)*
+- [x] Simpan progres unlock secara lokal dan tampilkan progres pada layar koleksi. *(SQLite content progress; level selesai idempoten.)*
 
 ### Petualangan Kota
 
-- [ ] Tetapkan dan dokumentasikan daftar 50 kota terkenal yang akan menjadi story; pastikan cakupan geografis beragam dan nama/urutan dikurasi secara lokal.
-- [ ] Bundel offline semua 50 story, masing-masing dengan tepat 50 puzzle Classic (2.500 level total); seed lokal mengacak urutan kota dan puzzle sekali per instalasi, lalu urutan tersimpan stabil setelah restart.
-- [ ] Buat satu ilustrasi 2D orisinal per kota yang menampilkan landmark ikonik (contoh Jakarta–Monas); gambar tersedia offline dan dibagi menjadi 50 keping tertutup.
-- [ ] Buka satu keping gambar untuk setiap level yang selesai; level 50 menyelesaikan kota, membuka achievement kota, dan membuka kota berikutnya sesuai urutan acak yang tersimpan.
-- [ ] Simpan seed/manifest pengacakan, progres level, keping gambar, achievement, dan kota aktif di perangkat; uji pemulihan setelah restart dan penghapusan data menghasilkan assignment baru.
-- [ ] Buat seluruh ilustrasi, nama/teks story, dan achievement secara orisinal; jangan menyalin materi Sudoku.com.
+- [x] Tetapkan dan dokumentasikan daftar 50 kota terkenal yang akan menjadi story; pastikan cakupan geografis beragam dan nama/urutan dikurasi secara lokal. *(Draf sebaran lima kawasan tercantum di `src/features/cityAdventure/api/cityStories.ts`.)*
+- [x] Sediakan offline 50 story × 50 level Classic (2.500 level recipe); seed lokal mengacak urutan kota dan puzzle sekali per instalasi, lalu assignment tersimpan stabil setelah restart. *(Tes 2.500 seed unik; grid puzzle dibuat deterministik saat level dibuka.)*
+- [ ] Buat satu file WebP ilustrasi orisinal per kota yang menampilkan landmark ikonik; bundel offline dan tampilkan dengan overlay 50 keping tertutup. *(Folder/README prompt siap; `jakarta.webp` lolos spesifikasi 640×400 WebP. 49 gambar lain menunggu hasil AI pengguna.)*
+- [x] Buka satu keping gambar untuk setiap level yang selesai; level 50 menyelesaikan kota, membuka achievement kota, dan membuka kota berikutnya sesuai urutan acak yang tersimpan. *(Level di dalam kota berurutan; tile reveal dari tengah ke luar.)*
+- [x] Simpan seed/manifest pengacakan, progres level, keping gambar, achievement, dan kota aktif di perangkat. *(SQLite content progress; assignment dibuat saat startup dan tervalidasi saat dipulihkan.)*
+- [ ] Tinjau roster draf kota/landmark sebelum artwork kota dianggap final.
+- [x] Buat seluruh ilustrasi, nama/teks story, dan achievement secara orisinal; jangan menyalin materi Sudoku.com.
 
 ### Turnamen Lokal
 
-- [ ] Tetapkan dan dokumentasikan rumus skor serta ambang medali sebelum implementasi turnamen.
-- [ ] Uji rumus skor/medali; jangan mengarang nilai diam-diam.
-- [ ] Buat rangkaian tiga puzzle Classic dengan seed turnamen tersimpan agar dapat dipulihkan.
-- [ ] Hitung hasil lokal dari penyelesaian, waktu, dan petunjuk; simpan hasil dan medali.
+- [x] Tetapkan dan dokumentasikan rumus skor serta ambang medali sebelum implementasi turnamen. *(PRD §4 butir 25; pemain memilih satu tingkat untuk ketiga ronde.)*
+- [x] Uji rumus skor/medali; jangan mengarang nilai diam-diam. *(Tes batas skor dan threshold medali ditambahkan.)*
+- [x] Buat rangkaian tiga puzzle Classic dengan seed turnamen tersimpan agar dapat dipulihkan. *(Manifest run menyimpan seed per ronde; Lanjutkan membuka ronde berikutnya atau sesi aktif.)*
+- [x] Hitung hasil lokal dari penyelesaian, waktu, dan petunjuk; simpan hasil dan medali. *(Hasil tersimpan offline; medali dihitung dari skor total.)*
 
 ### Paket konten
 
-- [ ] Periksa versi dan integritas paket sebelum menampilkan konten.
-- [ ] Tampilkan pesan dan pilihan pemulihan jika paket rusak.
-- [ ] Pastikan konten kurasi tidak membatasi generator on-demand untuk mode lain dan turnamen.
+- [x] Periksa versi dan integritas paket sebelum menampilkan konten. *(Collection manifest shape, 50-city roster, tournament progress version/shape tervalidasi.)*
+- [x] Tampilkan pesan dan pilihan pemulihan jika paket rusak. *(Error lokal ditampilkan sebagai banner pada layar konten.)*
+- [x] Pastikan konten kurasi tidak membatasi generator on-demand untuk mode lain dan turnamen. *(Fitur konten memakai boundary generator Classic; tidak membatasi command generator.)*
 
 ## Tahap 5 — Rilis lintas platform
 
@@ -212,18 +213,19 @@ Catat keputusan yang belum ditetapkan PRD, hambatan teknis, dan dampak alternati
 
 - [x] Baseline desktop Linux (CachyOS x86_64, AMD Ryzen 5 PRO 4650U, release build; 20 seed per tingkat). p50/p95 sukses: Classic Easy 0,39/0,58 ms; Medium 13,96/145,24 ms; Hard 593,98/2.078,24 ms; Expert 17,77/157,87 ms; Master 1.877,78/4.792,28 ms (17/20 sukses); Extreme 33,64/123,18 ms. Killer Easy 181,32/297,17 ms; Medium 24,95/38,38 ms; Hard 3.711,09/8.244,49 ms (12/20 sukses); Expert 2.093,44/5.780,69 ms (18/20 sukses). Percentile dihitung hanya dari generasi sukses; jumlah gagal dicatat terpisah. Batas awal UI: Classic 1.000 percobaan; Killer 200 default, dapat dinaikkan hingga 1.000. Batas desktop ini bukan target Android.
 - [ ] Benchmark Android, target p50/p95 lintas perangkat, dan batas produksi final: **terblokir sampai Android NDK dan perangkat tersedia**.
-- [ ] Rumus skor dan batas medali Turnamen: **harus ditetapkan sebelum Tahap 4**.
+- [x] Rumus skor dan batas medali Turnamen: **ditetapkan sebelum implementasi Tahap 4** (lihat PRD §4 butir 25).
 - [ ] Versi OS minimum, toolchain, format installer tiap platform: **ditetapkan sebelum rilis Tahap 5**.
-- [ ] Daftar 50 kota Petualangan Kota, 2.500 puzzle, ilustrasi landmark, urutan seed dan bentuk achievement: **dikurasi/divalidasi sebelum implementasi konten Tahap 4**.
 - [x] Keputusan produk `2026-12-03`: Petualangan Kota berisi 50 kota × 50 level; semua konten offline dibundel, urutan kota dan puzzle diacak sekali per instalasi lalu disimpan lokal, satu level membuka satu dari 50 keping ilustrasi landmark, dan penyelesaian kota memberi achievement serta membuka kota berikutnya.
-- [ ] Keputusan/risiko tambahan: `2026-12-03` — Tahap 1 (MVP Classic) dikerjakan atas persetujuan pengguna sebelum benchmark Android Tahap 0 tertutup karena Android NDK/target/perangkat belum tersedia. Dampak: gerbang benchmark Android Tahap 0 dan smoke test perangkat Android Tahap 1 harus diselesaikan setelah toolchain Android siap.
+- [x] Keputusan produk `2026-12-03`: Turnamen memilih satu kesulitan untuk tiga ronde; tiap kemenangan memberi 1.000 poin + bonus waktu maks. 500 (turun 1/30 detik) − 100 per petunjuk; ronde gagal 0; medali Bronze ≥1.800, Silver ≥3.000, Gold ≥4.200 dari maksimum 4.500.
+- [x] Keputusan produk `2026-12-03`: level Petualangan Kota dibuka berurutan, kesulitan naik bertahap (8/8/8/8/9/9 level per tier) dan keping gambar terungkap dari tengah ke luar.
+- [ ] Keputusan/risiko tambahan: `2026-12-03` — Tahap 1 (MVP Classic) dan Tahap 4 dimulai atas persetujuan pengguna sebelum seluruh smoke test manual/platform sebelumnya tertutup. Dampak: smoke test Linux/Android untuk Classic dan Killer serta validasi visual Petualangan Kota harus tetap dilakukan sebelum rilis.
 
 ## Serah-terima konteks antar sesi AI
 
 Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkasan singkat dan rujuk ke item checklist yang relevan.
 
-- **Tahap aktif:** Tahap 3 — Killer Sudoku.
-- **Fokus saat ini:** Implementasi fitur Killer selesai untuk domain, penyimpanan, UI, konflik, dan deduplikasi. Satu gerbang uji Tahap 3 tetap terbuka untuk smoke test manual pemulihan/responsivitas; smoke test GUI/Android Tahap 1 juga masih terbuka dan tidak diklaim selesai.
+- **Tahap aktif:** Tahap 4 — Konten lokal.
+- **Fokus saat ini:** Koleksi Kartu, Petualangan Kota 50×50, dan Turnamen Lokal telah diimplementasikan secara offline dengan progres SQLite. Tinjauan akhir roster 50 kota/landmark serta smoke test manual GUI/Linux dan Android masih terbuka.
 - **Terakhir selesai dan bukti verifikasi:**
   - Domain Rust (`src-tauri/src/domain/classic_game.rs` & `classic_rating.rs`): evaluasi konflik baris/kolom/kotak, validasi penyelesaian penuh, pemilihan petunjuk satu sel, dan deduplikasi hingga 1.000 fingerprint terbaru per mode/kesulitan.
   - Storage SQLite (`002_classic_mvp.sql` & `src-tauri/src/storage/mod.rs`): migrasi v1→v2, snapshot v2 dengan riwayat `undoStack`/`redoStack` tervalidasi, tabel `recent_fingerprints`, `preferences` tema, dan `game_stats` Classic.
@@ -242,7 +244,10 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
 - **Pekerjaan Tahap 3 sesi ini:** menambahkan playable Killer di `/killer`, 4 tingkat kesulitan, UI kandang putus-putus/target, konflik Sudoku dan kandang, penyimpanan snapshot dengan cage metadata dan validasi solver Killer unik, statistik Killer, serta deduplikasi fingerprint per mode/kesulitan dengan retry seed terbatas. DTO snapshot typed diperbarui dan kompatibel baca dengan snapshot lama melalui serde default.
 - **Perbaikan visual Killer sesi ini:** batas kandang kini digambar sebagai garis putus-putus overlay yang inset dari tepi sel, sehingga tidak bertumpuk dengan garis kotak 3×3 yang tebal. Tes SudokuBoard menegaskan edge kandang dan edge kotak tetap terpisah.
 - **Penyempurnaan sambungan garis:** setelah umpan balik visual, mengganti garis per-sel menjadi satu SVG overlay papan dengan segmen batas kandang collinear yang digabung. Segmen pada garis kotak 3×3 tidak digambar ganda; garis kandang berakhir tepat di garis kotak, tanpa celah antar-sel atau garis yang menebal. Tes memeriksa penggabungan segmen dan pemisahan dari garis kotak.
-- **Keputusan Tahap 4 sesi ini:** PRD dan checklist diperbarui dari cerita 3 bab menjadi Petualangan Kota 50 × 50 level; keputusan mencakup seed/order acak per instalasi, progres gambar per keping dan achievement lokal. Daftar kota, puzzle, karya ilustrasi dan format achievement masih harus dikurasi sebelum implementasi Tahap 4.
+- **Keputusan Tahap 4 sesi ini:** PRD/checklist diperbarui dari cerita 3 bab menjadi Petualangan Kota 50 × 50 level. Seed/urutan per instalasi, progres keping/achievement, kesulitan berurutan, dan rumus Turnamen telah diputuskan. Roster kota dan artwork disediakan sebagai draf untuk tinjauan akhir pengguna.
+- **Pekerjaan Tahap 4 sesi ini:** migrasi SQLite v4 dan IPC progres konten; Koleksi Kartu “Geometri Kecil” dengan 10 seed recipe yang diuji unik/rating, reward SVG dan progres lokal; Petualangan Kota dengan draf roster 50 kota, seed/order lokal, generator Classic deterministik per level, unlock berurutan, 50-piece reveal, achievement, dan folder SVG siap diisi pengguna; Turnamen tiga ronde dengan pilihan difficulty, seed per ronde, rumus skor/medali yang disetujui, serta pemulihan run lokal. Puzzle kota direproduksi offline dari seed saat level dibuka dan disimpan sebagai snapshot sesi.
+- **Verifikasi Tahap 4:** `cargo fmt --manifest-path src-tauri/Cargo.toml --check` lulus; `cargo test --manifest-path src-tauri/Cargo.toml` 63 lulus; `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` lulus; `npm run build`, `npm run lint`, `npm run test:unit -- --run` lulus (19 file, 59 tes); `git diff --check` lulus.
+- **Tinjauan yang tersisa:** roster/landmark dalam `src/features/cityAdventure/api/cityStories.ts` masih draf untuk persetujuan akhir; `jakarta.webp` sudah tersedia dan 49 WebP kota lain menunggu AI pengguna. Smoke test GUI untuk restart/pemulihan, reveal gambar, dan lebar 320 px belum dilakukan; smoke test platform Tahap 1/3 juga masih terbuka.
 - **Perbaikan visibilitas overlay:** path SVG ternyata tidak terlihat karena `vector-effect: non-scaling-stroke` dipasangkan dengan lebar `0.025px`; diganti menjadi stroke 1.5px dan dash 5px/4px agar skalanya tetap jelas pada papan.
 - **Penyetelan jarak dari tepi sel:** garis utama SVG diberi offset sekitar 7% ukuran sel; hanya dibuat connector pendek ketika run mencapai garis kotak 3×3. Run dipecah pada garis kotak agar garis kandang tidak mengikuti tepi sel sepanjang jalur.
 - **Tekukan ujung kandang:** endpoint segmen yang tidak bertemu garis kotak kini diberi cap berbentuk L pendek 90°; endpoint di garis kotak tetap memakai connector ke tepi. Unit test memeriksa geometri path L.
@@ -259,7 +264,7 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
   - `npm run lint`: `oxlint` (0 warning/error) & `eslint` lulus.
   - `npm run build` (`vue-tsc --build` + `vite build`): lulus.
   - `npm run tauri:build -- --no-bundle`: lulus, menghasilkan `/home/lenovo/www/mySudoku/src-tauri/target/release/my-sudoku`.
-- **Langkah berikutnya:** Smoke test Killer di GUI Linux: semua 4 level, input/konflik kandang, menang/menyerah, restart dan pemulihan; periksa papan pada 320 px tanpa overflow. Lanjut smoke test Android saat NDK/perangkat tersedia. Tahap berikutnya setelah gerbang uji terpenuhi adalah Tahap 4 — konten lokal.
+- **Langkah berikutnya:** Tinjau/finalisasi roster 50 kota/landmark; smoke test Koleksi Kartu, Petualangan Kota, dan Turnamen di GUI Linux (restart/progres, reveal, serta lebar 320 px); smoke test Android saat NDK/perangkat tersedia. Setelah gerbang tersebut terpenuhi, lanjut Tahap 5 — rilis lintas platform.
 - **Hambatan/keputusan yang menunggu:** `ANDROID_NDK_HOME` kosong (`Android/Sdk/ndk` belum ada), target Rust Android belum terpasang, dan `adb devices` kosong; benchmark dan smoke test Android belum dapat dijalankan.
 - **File yang berubah pada sesi terakhir:** `index.html`, `src/assets/{base,main}.css`, `src/App.vue`, `src/app/AppShell.vue`, `src/router/index.ts`, `src/shared/theme/{themePreference,themePreference.spec}.ts`, `src/shared/timer/{formatDuration,usePlayTimer,usePlayTimer.spec}.ts`, `src/shared/ui/{ActionToolbar,ConfirmDialog,DifficultyPicker,GameTimer,NumberPad,StatusBanner,SudokuBoard,SudokuCell,ThemeSelector}.vue`, `src/shared/ui/{ConfirmDialog,SudokuBoard}.spec.ts`, `src/features/home/views/{HomeView.vue,HomeView.spec.ts}`, `src/features/classic/{api/*,composables/useClassicGame.ts,views/ClassicGameView.vue,views/ClassicGameView.spec.ts,views/GeneratorLabView.vue}`, `src/features/settings/views/SettingsView.vue`, `src-tauri/src/{lib.rs,domain/mod.rs,domain/classic_game.rs,domain/classic_rating.rs,commands/error.rs,commands/classic.rs,commands/storage.rs,storage/mod.rs,storage/migrations/002_classic_mvp.sql}`, `IMPLEMENTATION_CHECKLIST.md`.
 

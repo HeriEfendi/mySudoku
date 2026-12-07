@@ -6,8 +6,8 @@ import CardCollectionView from './CardCollectionView.vue'
 import { CARD_COLLECTION_ID, CARD_COLLECTION_LEVELS } from '../api/cardCollection'
 import { loadContentProgress } from '../api/contentProgress'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn() }))
-vi.mock('../api/contentProgress', () => ({ loadContentProgress: vi.fn() }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn<typeof isTauri>() }))
+vi.mock('../api/contentProgress', () => ({ loadContentProgress: vi.fn<typeof loadContentProgress>() }))
 
 async function mountView() {
   const router = createRouter({

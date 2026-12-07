@@ -3,6 +3,8 @@ import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import AppShell from './app/AppShell.vue'
 import { initializeTheme } from './shared/theme/themePreference'
+import { isTauri } from '@tauri-apps/api/core'
+import { initializeCityCampaign } from './features/cityAdventure/api/cityCampaignStorage'
 
 const route = useRoute()
 
@@ -13,6 +15,7 @@ const pageSubtitle = computed(() => {
   if (route.name === 'killer') return 'Killer Sudoku'
   if (route.name === 'collections') return 'Koleksi Kartu'
   if (route.name === 'cities') return 'Petualangan Kota'
+  if (route.name === 'tournament') return 'Turnamen Lokal'
   if (route.name === 'settings') return 'Pengaturan'
   if (route.name === 'generator-lab') return 'Laboratorium Generator'
   return 'Sudoku Offline'
@@ -20,6 +23,7 @@ const pageSubtitle = computed(() => {
 
 onMounted(() => {
   void initializeTheme()
+  if (isTauri()) void initializeCityCampaign().catch(() => undefined)
 })
 </script>
 

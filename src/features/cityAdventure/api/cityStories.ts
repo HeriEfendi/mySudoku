@@ -1,5 +1,7 @@
 import type { CityStorySummary } from './cityCampaign'
 
+export const CITY_STORIES_PACKAGE_VERSION = 1
+
 export interface CityStory extends CityStorySummary {
   country: string
   artwork: 'obelisk' | 'tower' | 'temple' | 'palace' | 'harbour' | 'gate' | 'cathedral' | 'dome' | 'bridge' | 'ruins' | 'mountain' | 'opera' | 'statue' | 'pyramid' | 'canal' | 'clock' | 'sign' | 'market'

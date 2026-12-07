@@ -16,6 +16,7 @@ import { tickCountdown } from '../../timed/api/countdown'
 import { CARD_COLLECTION_ID, markCollectionLevelComplete, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress } from '../../collections/api/cardCollection'
 import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
 import { CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel, type CityCampaignProgress } from '../../cityAdventure/api/cityCampaign'
+import { recordTournamentRound, TOURNAMENT_PROGRESS_ID, type TournamentProgress } from '../../tournament/api/tournament'
 import {
   CLASSIC_DIFFICULTY_OPTIONS,
   classicDifficultyLabel,
@@ -67,15 +68,15 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
 }
 
 function currentContentId(): string | undefined {
-  return game.activeSnapshot.value?.contentId ?? (typeof route.query.contentId === 'string' ? route.query.contentId : typeof route.query.collection === 'string' ? route.query.collection : undefined)
+  return (typeof route.query.contentId === 'string' ? route.query.contentId : typeof route.query.collection === 'string' ? route.query.collection : undefined) ?? game.activeSnapshot.value?.contentId ?? undefined
 }
 
 function currentContentItemId(): string | undefined {
-  return game.activeSnapshot.value?.contentItemId ?? (typeof route.query.contentItemId === 'string' ? route.query.contentItemId : typeof route.query.collectionLevel === 'string' ? route.query.collectionLevel : undefined)
+  return (typeof route.query.contentItemId === 'string' ? route.query.contentItemId : typeof route.query.collectionLevel === 'string' ? route.query.collectionLevel : undefined) ?? game.activeSnapshot.value?.contentItemId ?? undefined
 }
 
 function currentContentLevel(): number | undefined {
-  return game.activeSnapshot.value?.contentLevel ?? (typeof route.query.contentLevel === 'string' ? Number(route.query.contentLevel) : currentContentItemId() ? Number(currentContentItemId()) : undefined)
+  return (typeof route.query.contentLevel === 'string' ? Number(route.query.contentLevel) : undefined) ?? game.activeSnapshot.value?.contentLevel ?? (currentContentItemId() ? Number(currentContentItemId()) : undefined)
 }
 
 function confirmNewGame() {
@@ -98,6 +99,11 @@ function cancelNewGame() {
   pendingDifficulty.value = null
   pendingRestartMode.value = null
   pendingSeed.value = undefined
+}
+
+function retryCurrentGame() {
+  const seed = typeof route.query.seed === 'string' ? route.query.seed : undefined
+  void game.startNewGame(game.selectedDifficulty.value, seed, currentContentId(), currentContentItemId(), currentContentLevel())
 }
 
 function confirmSurrender() {
@@ -224,6 +230,11 @@ watch(() => game.completed.value, async (completed) => {
       const current = await loadContentProgress<CityCampaignProgress | null>(CITY_CAMPAIGN_PROGRESS_ID, null)
       if (!current) return
       await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel(current, snapshot.contentItemId, levelId))
+    } else if (snapshot.contentId === TOURNAMENT_PROGRESS_ID && snapshot.contentItemId) {
+      const current = await loadContentProgress<TournamentProgress | null>(TOURNAMENT_PROGRESS_ID, null)
+      if (!current || current.runId !== snapshot.contentItemId) return
+      const solved = !snapshot.abandoned && game.entries.value.every((value, index) => value === snapshot.solution[index])
+      await saveContentProgress(TOURNAMENT_PROGRESS_ID, recordTournamentRound(current, levelId, solved, game.elapsedSeconds.value, game.hintsUsed.value))
     }
   } catch (cause) {
     game.storageWarning.value = toAppIpcError(cause, 'Progres Koleksi Kartu gagal disimpan.').message
@@ -272,7 +283,7 @@ onBeforeUnmount(() => {
       @action="
         game.needsStorageReset.value
           ? game.resetCorruptGame()
-          : game.startNewGame(game.selectedDifficulty.value)
+          : retryCurrentGame()
       "
     />
     <StatusBanner

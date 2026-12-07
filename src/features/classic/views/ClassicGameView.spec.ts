@@ -8,9 +8,11 @@ import { loadContentProgress, saveContentProgress } from '../../collections/api/
 import { CITY_STORIES } from '../../cityAdventure/api/cityStories'
 import { createEmptyCityCampaign } from '../../cityAdventure/api/cityCampaign'
 import { CITY_CAMPAIGN_PROGRESS_ID } from '../../cityAdventure/api/cityCampaign'
+import { createTournamentProgress, TOURNAMENT_PROGRESS_ID } from '../../tournament/api/tournament'
 import {
   cancelGeneration,
   evaluateClassicBoard,
+  generateClassicRatedPuzzle,
   requestClassicHint,
   startClassicGame,
 } from '../api/classicGenerator'
@@ -31,6 +33,7 @@ vi.mock('../api/classicGenerator', async (importOriginal) => {
     ...actual,
     cancelGeneration: vi.fn<typeof cancelGeneration>(),
     evaluateClassicBoard: vi.fn<typeof evaluateClassicBoard>(),
+    generateClassicRatedPuzzle: vi.fn<typeof generateClassicRatedPuzzle>(),
     requestClassicHint: vi.fn<typeof requestClassicHint>(),
     startClassicGame: vi.fn<typeof startClassicGame>(),
   }
@@ -100,6 +103,11 @@ describe('ClassicGameView', () => {
       highestTechnique: 'naked_single',
       ratingSteps: 10,
       attempts: 1,
+    })
+    vi.mocked(generateClassicRatedPuzzle).mockResolvedValue({
+      puzzle: [...PUZZLE], solution: [...SOLUTION], seed: '101', generatorVersion: 4,
+      fingerprint: '9999', difficulty: 'easy', difficultyRating: 120,
+      highestTechnique: 'naked_single', ratingSteps: 10, attempts: 1,
     })
 
     vi.mocked(evaluateClassicBoard).mockImplementation(async (puzzle, solution, entries) => {
@@ -307,6 +315,21 @@ describe('ClassicGameView', () => {
     await flushPromises()
     expect(saveContentProgress).toHaveBeenCalledWith(CITY_CAMPAIGN_PROGRESS_ID, expect.objectContaining({
       completedLevelsByCity: expect.objectContaining({ [cityId]: [1] }),
+    }))
+  })
+
+  it('saves the solved round score into the local tournament result', async () => {
+    const run = createTournamentProgress('77', 'easy')
+    vi.mocked(loadContentProgress).mockResolvedValueOnce(run)
+    const wrapper = await mountClassicView({ contentId: TOURNAMENT_PROGRESS_ID, contentItemId: run.runId, contentLevel: '1', seed: run.roundSeeds[0], start: '1', difficulty: 'easy' })
+    await flushPromises()
+    await wrapper.get('[data-cell-index="2"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
+    await wrapper.get('[data-cell-index="3"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 6,"]').trigger('click')
+    await flushPromises()
+    expect(saveContentProgress).toHaveBeenCalledWith(TOURNAMENT_PROGRESS_ID, expect.objectContaining({
+      results: [expect.objectContaining({ solved: true, score: 1500 }), null, null],
     }))
   })
 })

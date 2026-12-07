@@ -1,27 +1,25 @@
 <script setup lang="ts">
-import { isTauri } from '@tauri-apps/api/core'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { saveContentProgress } from '../../collections/api/contentProgress'
 import CityIllustration from '../ui/CityIllustration.vue'
 import { CITY_STORIES, validateCityStories } from '../api/cityStories'
 import {
   CITY_CAMPAIGN_PROGRESS_ID,
   cityLevelDifficulty,
   cityLevelSeed,
-  createEmptyCityCampaign,
-  createInstallationSeed,
-  isValidCityCampaignProgress,
   type CityCampaignProgress,
 } from '../api/cityCampaign'
+import { initializeCityCampaign } from '../api/cityCampaignStorage'
 
 const router = useRouter()
 const progress = ref<CityCampaignProgress | null>(null)
 const selectedCityId = ref('')
 const error = ref('')
 const loading = ref(false)
+const canReset = ref(false)
 const citiesById = new Map(CITY_STORIES.map((city) => [city.id, city]))
 const orderedCities = computed(() => (progress.value?.assignment.cityOrder ?? []).flatMap((id) => {
   const city = citiesById.get(id)
@@ -29,40 +27,41 @@ const orderedCities = computed(() => (progress.value?.assignment.cityOrder ?? []
 }))
 const selectedCity = computed(() => citiesById.get(selectedCityId.value) ?? orderedCities.value[0])
 const selectedCityProgress = computed(() => progress.value?.completedLevelsByCity[selectedCityId.value] ?? [])
+const nextLevel = computed(() => selectedCityProgress.value.length + 1)
 const completedCitySet = computed(() => new Set(progress.value?.achievements.map((id) => id.replace(/^city-/, '')) ?? []))
 const isCityUnlocked = (index: number) => index === 0 || completedCitySet.value.has(orderedCities.value[index - 1]?.id ?? '')
-
-async function persist(next: CityCampaignProgress) {
-  await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, next)
-  progress.value = next
-}
 
 async function initialize() {
   if (!validateCityStories(CITY_STORIES)) {
     error.value = 'Paket Petualangan Kota tidak valid.'
+    canReset.value = false
     return
   }
-  if (!isTauri()) return
   loading.value = true
   try {
-    const stored = await loadContentProgress<CityCampaignProgress | null>(CITY_CAMPAIGN_PROGRESS_ID, null)
-    let campaign = stored
-    if (!campaign) {
-      campaign = createEmptyCityCampaign(CITY_STORIES, createInstallationSeed(crypto.getRandomValues(new Uint32Array(1))))
-      await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, campaign)
-    } else if (!isValidCityCampaignProgress(CITY_STORIES, campaign)) {
-      throw new Error('Data Petualangan Kota rusak atau berasal dari versi konten yang tidak didukung.')
-    }
+    const campaign = await initializeCityCampaign()
+    if (!campaign) return
     progress.value = campaign
     selectedCityId.value = campaign.assignment.cityOrder.find((_, index) => isCityUnlocked(index)) ?? campaign.assignment.cityOrder[0] ?? ''
-  } catch (cause) { error.value = toAppIpcError(cause, 'Petualangan Kota gagal dimuat.').message }
+  } catch (cause) { error.value = toAppIpcError(cause, 'Petualangan Kota gagal dimuat.').message; canReset.value = true }
   finally { loading.value = false }
+}
+
+async function resetCampaign() {
+  try {
+    await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, null)
+    progress.value = null
+    selectedCityId.value = ''
+    error.value = ''
+    canReset.value = false
+    await initialize()
+  } catch (cause) { error.value = toAppIpcError(cause, 'Progres Petualangan Kota gagal direset.').message }
 }
 
 function playLevel(level: number) {
   const city = selectedCity.value
   const campaign = progress.value
-  if (!city || !campaign) return
+  if (!city || !campaign || level > nextLevel.value) return
   const puzzleId = campaign.assignment.levelOrderByCity[city.id]?.[level - 1]
   if (!puzzleId) return
   const seed = cityLevelSeed(campaign.assignment.seed, city.id, puzzleId)
@@ -77,7 +76,7 @@ onMounted(initialize)
 
 <template>
   <main class="city-page">
-    <StatusBanner v-if="error" kind="error" :message="error" />
+    <StatusBanner v-if="error" kind="error" :message="error" :action-label="canReset ? 'Reset progres lokal' : undefined" @action="resetCampaign" />
     <p v-else-if="loading" class="empty-note">Menyiapkan peta kota offline…</p>
     <section v-if="progress" class="city-layout">
       <aside class="city-list panel-card" aria-label="Daftar kota">
@@ -94,7 +93,7 @@ onMounted(initialize)
         <CityIllustration :city="selectedCity" :revealed-count="selectedCityProgress.length" />
         <p class="city-progress">{{ selectedCityProgress.length }} / 50 keping terbuka <span v-if="completedCitySet.has(selectedCity.id)">· Achievement diperoleh</span></p>
         <div class="level-grid" aria-label="Level kota">
-          <button v-for="level in 50" :key="level" type="button" class="level-button" :class="{ 'is-complete': selectedCityProgress.includes(level) }" @click="playLevel(level)">
+          <button v-for="level in 50" :key="level" type="button" class="level-button" :class="{ 'is-complete': selectedCityProgress.includes(level) }" :disabled="level > nextLevel" @click="playLevel(level)">
             <span>{{ level }}</span><span v-if="selectedCityProgress.includes(level)" aria-label="Selesai">✓</span>
           </button>
         </div>

@@ -199,6 +199,7 @@ onMounted(() => {
         <RouterLink class="secondary-button" to="/killer">Main Killer Sudoku</RouterLink>
         <RouterLink class="secondary-button" to="/collections">Buka Koleksi Kartu</RouterLink>
         <RouterLink class="secondary-button" to="/cities">Petualangan Kota</RouterLink>
+        <RouterLink class="secondary-button" to="/tournament">Turnamen Lokal</RouterLink>
       </div>
     </section>
 

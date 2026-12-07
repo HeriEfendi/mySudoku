@@ -4,8 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
-import { CARD_COLLECTION_ID, CARD_COLLECTION_LEVELS, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress, validateCardCollectionPackage } from '../api/cardCollection'
-import { loadContentProgress } from '../api/contentProgress'
+import { CARD_COLLECTION_ID, CARD_COLLECTION_PACKAGE_VERSION, CARD_COLLECTION_LEVELS, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress, validateCardCollectionPackage } from '../api/cardCollection'
+import { loadContentProgress, saveContentProgress } from '../api/contentProgress'
 
 const router = useRouter()
 const progress = ref<CardCollectionProgress>(EMPTY_CARD_COLLECTION_PROGRESS)
@@ -14,7 +14,7 @@ const completeCount = computed(() => progress.value.completedLevels.length)
 const unlocked = computed(() => CARD_COLLECTION_LEVELS.every((level) => progress.value.completedLevels.includes(level.id)))
 
 onMounted(async () => {
-  if (!validateCardCollectionPackage(CARD_COLLECTION_LEVELS)) {
+  if (!validateCardCollectionPackage(CARD_COLLECTION_LEVELS, CARD_COLLECTION_PACKAGE_VERSION)) {
     error.value = 'Paket Koleksi Kartu rusak atau versinya tidak didukung.'
     return
   }
@@ -25,15 +25,24 @@ onMounted(async () => {
   } catch (cause) { error.value = toAppIpcError(cause, 'Progres koleksi gagal dimuat.').message }
 })
 
+async function resetProgress() {
+  try {
+    await saveContentProgress(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
+    progress.value = EMPTY_CARD_COLLECTION_PROGRESS
+    error.value = ''
+  } catch (cause) { error.value = toAppIpcError(cause, 'Progres koleksi gagal direset.').message }
+}
+
 function play(levelId: number, difficulty: string) {
-  const seed = [...`${CARD_COLLECTION_ID}:${levelId}`].reduce((hash, char) => (Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0), 2166136261)
+  const seed = CARD_COLLECTION_LEVELS.find((level) => level.id === levelId)?.seed
+  if (!seed) return
   void router.push({ path: '/classic', query: { difficulty, seed: String(seed), start: '1', collection: CARD_COLLECTION_ID, collectionLevel: String(levelId) } })
 }
 </script>
 
 <template>
   <main class="collection-page">
-    <StatusBanner v-if="error" kind="error" :message="error" />
+    <StatusBanner v-if="error" kind="error" :message="error" action-label="Reset progres lokal" @action="resetProgress" />
     <section class="collection-hero">
       <div class="collection-art" aria-hidden="true">
         <svg viewBox="0 0 160 120"><path d="M20 93 50 39l17 30 18-42 55 66Z"/><circle cx="124" cy="27" r="13"/><path d="M28 97h112M39 86h91"/></svg>

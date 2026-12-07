@@ -372,6 +372,44 @@ mod tests {
     }
 
     #[test]
+    fn bundled_card_collection_seed_recipes_generate_their_declared_difficulties() {
+        let mut fingerprints = std::collections::HashMap::new();
+        let recipes = [
+            ("820101", "easy"),
+            ("820205", "easy"),
+            ("820307", "medium"),
+            ("820409", "medium"),
+            ("820511", "medium"),
+            ("820613", "hard"),
+            ("825177", "hard"),
+            ("820819", "expert"),
+            ("820923", "expert"),
+            ("821027", "master"),
+        ];
+        for (seed, difficulty) in recipes {
+            let puzzle = generate_rated_classic_dto(
+                seed.to_owned(),
+                difficulty.to_owned(),
+                1_000,
+                &CancellationToken::default(),
+            )
+            .unwrap_or_else(|error| panic!("bundled recipe {seed}/{difficulty} failed: {error:?}"));
+            assert_eq!(puzzle.difficulty, difficulty, "recipe {seed}");
+            if let Some(previous_seed) = fingerprints.insert(puzzle.fingerprint.clone(), seed) {
+                panic!(
+                    "collection recipes {previous_seed} and {seed} produced the same puzzle fingerprint {}",
+                    puzzle.fingerprint
+                );
+            }
+        }
+        assert_eq!(
+            fingerprints.len(),
+            recipes.len(),
+            "collection recipes must contain distinct puzzles"
+        );
+    }
+
+    #[test]
     fn random_seed_is_a_recoverable_unsigned_64_bit_value() {
         let seed = create_random_seed();
         assert!(seed.parse::<u64>().is_ok());

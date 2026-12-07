@@ -7,10 +7,10 @@ import { CITY_STORIES, validateCityStories } from '../api/cityStories'
 import { completeCityLevel, createEmptyCityCampaign } from '../api/cityCampaign'
 import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn() }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn<typeof isTauri>() }))
 vi.mock('../../collections/api/contentProgress', () => ({
-  loadContentProgress: vi.fn(),
-  saveContentProgress: vi.fn(),
+  loadContentProgress: vi.fn<typeof loadContentProgress>(),
+  saveContentProgress: vi.fn<typeof saveContentProgress>(),
 }))
 
 async function mountView() {
@@ -43,6 +43,7 @@ describe('CityAdventureView', () => {
     expect(saveContentProgress).toHaveBeenCalledTimes(1)
     expect(wrapper.findAll('.level-button')).toHaveLength(50)
     expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(0)
+    expect(wrapper.findAll('.level-button')[1]!.attributes('disabled')).toBeDefined()
     expect(wrapper.findAll('.city-choice')[1]!.attributes('disabled')).toBeDefined()
     await wrapper.findAll('.level-button')[0]!.trigger('click')
     await flushPromises()
@@ -63,5 +64,17 @@ describe('CityAdventureView', () => {
     expect(first.attributes('disabled')).toBeUndefined()
     expect(first.text()).toContain('★')
     expect(second.attributes('disabled')).toBeUndefined()
+    expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(50)
+  })
+
+  it('reveals only one additional picture tile for a single completed level', async () => {
+    const campaign = createEmptyCityCampaign(CITY_STORIES, 90)
+    const firstCity = campaign.assignment.cityOrder[0]!
+    campaign.completedLevelsByCity[firstCity] = [1]
+    vi.mocked(loadContentProgress).mockResolvedValueOnce(campaign)
+    const { wrapper } = await mountView()
+    expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(1)
+    expect(wrapper.findAll('.level-button')[1]!.attributes('disabled')).toBeUndefined()
+    expect(wrapper.findAll('.level-button')[2]!.attributes('disabled')).toBeDefined()
   })
 })

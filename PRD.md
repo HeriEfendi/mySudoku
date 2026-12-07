@@ -69,8 +69,11 @@ Keputusan berikut mengikat implementasi MVP:
 19. Selalu di atas pada Linux bergantung pada window manager/compositor. Jika permintaan tidak didukung atau gagal, tampilkan status yang jujur dan biarkan aplikasi tetap dapat dipakai; jangan menyatakan toggle aktif bila jendela tidak bisa dipin.
 20. Generator Classic dan Killer berjalan sepenuhnya offline. Puzzle acak memakai seed dari sumber random perangkat dan seed disimpan agar sesi dapat dipulihkan; Daily memakai seed deterministik dari tanggal dan versi generator.
 21. Tingkat kesulitan ditentukan oleh solver logika dan teknik yang dibutuhkan, bukan hanya jumlah angka awal. Bila generator tidak bisa menghasilkan tingkat yang diminta dalam batas percobaan/waktu yang ditetapkan, tampilkan kegagalan dan pilihan coba lagi; jangan diam-diam menurunkan kesulitan.
-22. Koleksi Kartu, Petualangan Kota, dan Turnamen boleh memakai puzzle kurasi. Petualangan Kota membundel 2.500 puzzle Classic (50 kota × 50 level) beserta seed/manifest pengacakan lokal; pengacakan hanya mengubah urutan kota dan puzzle, bukan konten yang tersedia atau aturan level. Seed dan hasil urutan disimpan agar progres/achievement stabil setelah restart. Mode Classic, Killer, Daily, dan Tantangan Waktu tidak dibatasi oleh paket puzzle statis.
+22. Koleksi Kartu dan Petualangan Kota membundel level recipe (difficulty dan seed deterministik), bukan harus menyimpan 2.500 grid puzzle penuh. Petualangan Kota membundel tepat 2.500 recipe Classic (50 kota × 50 level) dan algoritma generator lokal; grid dibuat offline saat level pertama dibuka lalu snapshot sesi dipersist. Urutan kota dan recipe diacak dari seed instalasi yang disimpan; mengulangi assignment yang sama tetap memakai puzzle yang sama selama generator version-nya didukung. Kegagalan mencapai difficulty harus dilaporkan dan bisa dicoba ulang, tidak boleh diturunkan diam-diam. Mode Classic, Killer, Daily, Tantangan Waktu, dan Turnamen tidak dibatasi oleh paket level recipe.
 23. Karena aplikasi tidak memakai akun, identitas pengacakan dan achievement Petualangan Kota bersifat lokal per instalasi/perangkat. Menghapus data lokal dapat menghasilkan seed dan urutan baru; aplikasi tidak menjanjikan keunikan kombinasi secara matematis.
+24. Draf roster 50 kota dalam paket Petualangan Kota dikurasi lintas lima kawasan dan harus ditinjau sebelum ilustrasi final dibuat; roster saat ini tercantum di `src/features/cityAdventure/api/cityStories.ts`.
+25. Turnamen Lokal meminta pemain memilih satu tingkat Classic yang digunakan untuk ketiga ronde. Untuk tiap ronde yang diselesaikan: skor = `max(0, 1000 + max(0, 500 - floor(waktuDetik / 30)) - 100 × petunjuk)`; ronde yang tidak selesai bernilai 0. Total maksimum 4.500. Medali: tanpa medali di bawah 1.800, Bronze 1.800–2.999, Silver 3.000–4.199, Gold mulai 4.200. Semua ronde dimainkan/diakhiri sebelum medali diberikan.
+26. Dalam satu story kota, level dibuka berurutan; level berikutnya terbuka setelah level aktif selesai. Kesulitan meningkat bertahap dalam enam kelompok: 1–8 Mudah, 9–16 Sedang, 17–24 Sulit, 25–32 Ahli, 33–41 Master, 42–50 Ekstrem. Keping ilustrasi terungkap dari tengah ke luar mengikuti progres level.
 
 ## 5. Alur pengguna utama
 
@@ -230,12 +233,13 @@ Keputusan berikut mengikat implementasi MVP:
 
 ### FR-14 — Koleksi Kartu, Petualangan Kota, dan Turnamen Lokal
 
-- Sediakan minimal satu paket Koleksi Kartu dan 50 story Petualangan Kota yang sepenuhnya dibundel offline.
+- Sediakan minimal satu paket Koleksi Kartu dan 50 story Petualangan Kota yang sepenuhnya tersedia offline sejak instalasi (termasuk metadata/seed recipe dan generator lokal).
 - Koleksi Kartu memiliki sedikitnya 10 puzzle dan memberi satu ilustrasi orisinal saat seluruh set selesai.
 - Petualangan Kota memiliki 50 kota terkenal; setiap kota memiliki tepat 50 puzzle Classic. Urutan kota dan urutan puzzle per kota diacak sekali per instalasi dari seed lokal dan disimpan agar tetap sama setelah restart.
-- Setiap kota memiliki satu ilustrasi 2D orisinal yang menampilkan landmark ikonik. Gambar ditutup 50 keping; setiap level yang selesai membuka satu keping, dan level ke-50 membuka seluruh gambar serta achievement kota. Story berikutnya terbuka sesuai urutan kota tersimpan.
-- Seluruh 2.500 puzzle, ilustrasi, manifest, dan metadata achievement dibundel; tidak diperlukan jaringan untuk membuka atau memainkan konten.
+- Setiap kota memiliki satu ilustrasi 2D orisinal yang menampilkan landmark ikonik. Gambar ditutup 50 keping; setiap level berurutan yang selesai membuka satu keping dari tengah ke luar, dan level ke-50 membuka seluruh gambar serta achievement kota. Story berikutnya terbuka sesuai urutan kota tersimpan.
+- Seluruh 2.500 recipe puzzle Classic, ilustrasi, manifest, dan metadata achievement dibundel; grid puzzle direproduksi/dibuat offline dari seed dan snapshot disimpan ketika level dibuka. Tidak diperlukan jaringan untuk membuka atau memainkan konten.
 - Turnamen Lokal memiliki tiga puzzle Classic per turnamen, menghitung hasil dari penyelesaian, waktu, dan petunjuk; medali ditentukan secara lokal dengan batas skor yang tetap dan terdokumentasi.
+- Sebelum membuat turnamen, pemain memilih satu tingkat kesulitan; ketiga ronde memakai tingkat itu. Rumus dan batas medali mengikuti keputusan produk §4 butir 25.
 - Setiap turnamen membuat tiga puzzle Classic dengan seed turnamen yang tersimpan sehingga rangkaian tersebut dapat dipulihkan.
 - Semua ilustrasi, judul, teks, achievement, dan aturan skor dibuat orisinal; jangan menyalin materi Sudoku.com.
 
@@ -320,7 +324,7 @@ Validasi setiap puzzle yang dihasilkan maupun dikurasi:
 
 ### Paket konten lokal
 
-- Paket menyimpan ID/versi, konten Koleksi Kartu, 50 story Petualangan Kota dan 2.500 level puzzle, manifest seed/pengacakan, ilustrasi kota orisinal, metadata keping/achievement, dan aturan skor turnamen.
+- Paket menyimpan ID/versi, konten Koleksi Kartu, 50 story Petualangan Kota dan 2.500 seed recipe/difficulty, manifest pengacakan, ilustrasi kota orisinal, metadata keping/achievement, dan aturan skor turnamen.
 - Aplikasi harus memeriksa versi dan integritas paket sebelum menampilkan konten; paket rusak menghasilkan pesan pemulihan yang jelas.
 - Paket konten tidak menjadi batas jumlah puzzle untuk Classic, Killer, Daily Challenge, Tantangan Waktu, atau Turnamen.
 

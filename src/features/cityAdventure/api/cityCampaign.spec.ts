@@ -35,6 +35,8 @@ describe('city campaign assignment', () => {
     expect(progress.achievements).toEqual([])
     progress = completeCityLevel(progress, 'city-0', 50)
     expect(progress.achievements).toEqual(['city-city-0'])
+    expect(isValidCityCampaignProgress(cities, progress)).toBe(true)
+    expect(isValidCityCampaignProgress(cities, { ...progress, achievements: [] })).toBe(false)
     expect(completeCityLevel(progress, 'unknown', 1)).toBe(progress)
   })
 
@@ -42,5 +44,12 @@ describe('city campaign assignment', () => {
     expect(cityLevelSeed(321, 'jakarta', 1)).toBe(cityLevelSeed(321, 'jakarta', 1))
     expect(cityLevelSeed(321, 'jakarta', 1)).not.toBe(cityLevelSeed(322, 'jakarta', 1))
     expect([1, 9, 17, 25, 33, 42].map(cityLevelDifficulty)).toEqual(['easy', 'medium', 'hard', 'expert', 'master', 'extreme'])
+  })
+
+  it('derives 2,500 distinct deterministic offline puzzle seeds for one campaign assignment', () => {
+    const assignment = createCityCampaignAssignment(cities, 888)
+    const seeds = assignment.cityOrder.flatMap((cityId) => assignment.levelOrderByCity[cityId]!.map((puzzleId) => cityLevelSeed(assignment.seed, cityId, puzzleId)))
+    expect(seeds).toHaveLength(2500)
+    expect(new Set(seeds).size).toBe(2500)
   })
 })

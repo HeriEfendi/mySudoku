@@ -1,3 +1,5 @@
+import { CITY_STORIES_PACKAGE_VERSION } from './cityStories'
+
 export interface CityStorySummary {
   id: string
   name: string
@@ -12,12 +14,14 @@ export interface CityCampaignAssignment {
 }
 
 export interface CityCampaignProgress {
+  campaignVersion: number
   assignment: CityCampaignAssignment
   completedLevelsByCity: Record<string, number[]>
   achievements: string[]
 }
 
 export const CITY_CAMPAIGN_PROGRESS_ID = 'city-campaign-v1'
+export const CITY_CAMPAIGN_VERSION = CITY_STORIES_PACKAGE_VERSION
 
 export function cityLevelDifficulty(level: number): 'easy' | 'medium' | 'hard' | 'expert' | 'master' | 'extreme' {
   if (level <= 8) return 'easy'
@@ -30,25 +34,30 @@ export function cityLevelDifficulty(level: number): 'easy' | 'medium' | 'hard' |
 
 export function cityLevelSeed(seed: number, cityId: string, puzzleId: number): string {
   const input = `${seed}|${cityId}|${puzzleId}`
-  const hash = [...input].reduce((value, character) => Math.imul(value ^ character.charCodeAt(0), 16777619) >>> 0, 2166136261)
-  return String(hash || 1)
+  let hash = 0xcbf29ce484222325n
+  for (const byte of new TextEncoder().encode(input)) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n)
+  }
+  return String(hash || 1n)
 }
 
 export function isValidCityCampaignProgress(cities: CityStorySummary[], progress: CityCampaignProgress): boolean {
   const ids = cities.map((city) => city.id)
-  if (!Number.isInteger(progress.assignment?.seed) || progress.assignment.cityOrder.length !== 50 || new Set(progress.assignment.cityOrder).size !== 50 ||
+  if (!progress || !progress.assignment || !progress.completedLevelsByCity || !Array.isArray(progress.achievements) ||
+      progress.campaignVersion !== CITY_CAMPAIGN_VERSION ||
+      !Array.isArray(progress.assignment.cityOrder) || !progress.assignment.levelOrderByCity || !Number.isInteger(progress.assignment.seed) ||
+      progress.assignment.cityOrder.length !== 50 || new Set(progress.assignment.cityOrder).size !== 50 ||
       progress.assignment.cityOrder.some((id) => !ids.includes(id)) || Object.keys(progress.assignment.levelOrderByCity).length !== 50) return false
   const citiesValid = ids.every((id) => {
     const levels = progress.assignment.levelOrderByCity[id]
     const completed = progress.completedLevelsByCity[id]
     return Array.isArray(levels) && levels.length === 50 && new Set(levels).size === 50 &&
       levels.every((level) => Number.isInteger(level) && level >= 1 && level <= 50) &&
-      Array.isArray(completed) && new Set(completed).size === completed.length && completed.every((level) => levels.includes(level))
+      Array.isArray(completed) && new Set(completed).size === completed.length && completed.every((level, index) => level === index + 1 && levels.includes(level))
   })
-  return citiesValid && Array.isArray(progress.achievements) && progress.achievements.every((achievement) => {
-    const cityId = achievement.replace(/^city-/, '')
-    return ids.includes(cityId) && (progress.completedLevelsByCity[cityId]?.length ?? 0) === 50
-  })
+  if (!citiesValid || new Set(progress.achievements).size !== progress.achievements.length) return false
+  const expectedAchievements = ids.filter((id) => progress.completedLevelsByCity[id]?.length === 50).map((id) => `city-${id}`)
+  return expectedAchievements.length === progress.achievements.length && expectedAchievements.every((id) => progress.achievements.includes(id))
 }
 
 function nextRandom(state: { value: number }): number {
@@ -87,6 +96,7 @@ export function createInstallationSeed(randomValues: Uint32Array): number {
 
 export function createEmptyCityCampaign(cities: CityStorySummary[], seed: number): CityCampaignProgress {
   return {
+    campaignVersion: CITY_CAMPAIGN_VERSION,
     assignment: createCityCampaignAssignment(cities, seed),
     completedLevelsByCity: Object.fromEntries(cities.map((city) => [city.id, []])),
     achievements: [],
@@ -95,7 +105,9 @@ export function createEmptyCityCampaign(cities: CityStorySummary[], seed: number
 
 export function completeCityLevel(progress: CityCampaignProgress, cityId: string, level: number): CityCampaignProgress {
   if (!progress.assignment.cityOrder.includes(cityId) || !Number.isInteger(level) || level < 1 || level > 50) return progress
-  const completed = [...new Set([...(progress.completedLevelsByCity[cityId] ?? []), level])].sort((a, b) => a - b)
+  const existing = progress.completedLevelsByCity[cityId] ?? []
+  if (existing.includes(level) || level !== existing.length + 1) return progress
+  const completed = [...existing, level]
   const completedLevelsByCity = { ...progress.completedLevelsByCity, [cityId]: completed }
   const achievements = completed.length === 50
     ? [...new Set([...progress.achievements, `city-${cityId}`])]
