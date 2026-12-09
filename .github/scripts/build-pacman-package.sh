@@ -37,11 +37,14 @@ package() {
 }
 EOF
 
-docker run --rm -v "$workdir:/build" archlinux:base-devel /bin/bash -lc '
+docker run --rm -v "$workdir:/out" archlinux:base-devel /bin/bash -lc '
   pacman -Syu --noconfirm
   useradd --create-home builder
-  chown -R builder:builder /build
-  cd /build
-  runuser -u builder -- makepkg --noconfirm --syncdeps
+  mkdir -p /tmp/my-sudoku-package
+  cp -a /out/PKGBUILD /out/pkgroot /tmp/my-sudoku-package/
+  chown -R builder:builder /tmp/my-sudoku-package
+  cd /tmp/my-sudoku-package
+  runuser -u builder -- makepkg --noconfirm --nodeps
+  cp ./*.pkg.tar.zst /out/
 '
-cp "$workdir"/*.pkg.tar.zst .
+mv "$workdir"/*.pkg.tar.zst .
