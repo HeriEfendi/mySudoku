@@ -199,11 +199,11 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
   <main class="killer-page">
     <header class="killer-header">
       <div class="mode-meta">
-        <span class="mode-pill">Killer Sudoku</span>
-        <strong>{{ classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? difficulty) }}</strong>
         <button type="button" class="exit-game-button" aria-label="Kembali ke Beranda" @click="router.push('/')">
           <span aria-hidden="true">←</span><span class="exit-label">Beranda</span>
         </button>
+        <span class="mode-pill">Killer Sudoku</span>
+        <strong>{{ classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? difficulty) }}</strong>
       </div>
       <div class="meta-stats">
         <GameTimer :seconds="game.elapsedSeconds.value" :paused="game.isPausedByLifecycle.value" />
@@ -211,8 +211,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
         </span>
         <span class="mistake-counter" :class="{ 'is-critical': (game.activeSnapshot.value?.mistakes ?? 0) >= 2 }">
-          Kesalahan <strong>{{ game.activeSnapshot.value?.mistakes ?? 0 }}/3</strong>
-          <span>· Sisa {{ Math.max(0, 3 - (game.activeSnapshot.value?.mistakes ?? 0)) }}</span>
+          Sisa <strong>{{ Math.max(0, 3 - (game.activeSnapshot.value?.mistakes ?? 0)) }}/3</strong>
         </span>
       </div>
     </header>
@@ -258,12 +257,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           :can-erase="game.canErase.value"
           :notes-mode="game.notesMode.value"
           :can-hint="game.canHint.value"
+          :can-surrender="game.isUnfinishedGame.value"
           :disabled="!game.hasActiveGame.value || game.completed.value || loading"
           @undo="game.undo"
           @redo="game.redo"
           @erase="game.eraseSelectedCell"
           @toggle-notes="game.toggleNotesMode"
           @hint="requestHintWithConfirm"
+          @surrender="confirmSurrender = true"
         />
         <NumberPad
           :counts="game.digitCounts.value"

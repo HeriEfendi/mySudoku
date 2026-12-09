@@ -330,13 +330,13 @@ onBeforeUnmount(() => {
 
     <section class="game-topbar">
       <div class="mode-meta">
+        <button type="button" class="exit-game-button" aria-label="Kembali ke Beranda" @click="router.push('/')">
+          <span aria-hidden="true">←</span><span class="exit-label">Beranda</span>
+        </button>
         <span class="mode-pill">{{ modeLabel }}</span>
         <strong v-if="game.hasActiveGame.value" class="difficulty-badge">
           {{ difficultyLabel }}
         </strong>
-        <button type="button" class="exit-game-button" aria-label="Kembali ke Beranda" @click="router.push('/')">
-          <span aria-hidden="true">←</span><span class="exit-label">Beranda</span>
-        </button>
       </div>
       <div class="meta-stats">
         <GameTimer
@@ -348,8 +348,7 @@ onBeforeUnmount(() => {
         </span>
         <span v-if="countdownSeconds !== null" class="hint-counter">Sisa: {{ formatDuration(countdownSeconds) }}</span>
         <span class="mistake-counter" :class="{ 'is-critical': (game.activeSnapshot.value?.mistakes ?? 0) >= 2 }" aria-live="polite">
-          Kesalahan <strong>{{ game.activeSnapshot.value?.mistakes ?? 0 }}/3</strong>
-          <span class="mistakes-remaining">· Sisa {{ Math.max(0, 3 - (game.activeSnapshot.value?.mistakes ?? 0)) }}</span>
+          Sisa <strong>{{ Math.max(0, 3 - (game.activeSnapshot.value?.mistakes ?? 0)) }}/3</strong>
         </span>
       </div>
     </section>
@@ -415,12 +414,14 @@ onBeforeUnmount(() => {
           :can-erase="game.canErase.value"
           :notes-mode="game.notesMode.value"
           :can-hint="game.canHint.value"
+          :can-surrender="game.isUnfinishedGame.value"
           :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
           @undo="game.undo"
           @redo="game.redo"
           @erase="game.eraseSelectedCell"
           @toggle-notes="game.toggleNotesMode"
           @hint="requestHintWithConfirm"
+          @surrender="showSurrenderConfirm = true"
         />
 
         <NumberPad
@@ -459,15 +460,6 @@ onBeforeUnmount(() => {
                     ? 'Mulai ulang'
                     : 'Mulai bermain'
               }}
-            </button>
-            <button
-              v-if="game.isUnfinishedGame.value"
-              type="button"
-              class="secondary-button"
-              :disabled="game.isGenerating.value"
-              @click="showSurrenderConfirm = true"
-            >
-              Menyerah
             </button>
             <button
               v-if="game.isGenerating.value"
@@ -772,6 +764,7 @@ onBeforeUnmount(() => {
   gap: 1rem;
   min-width: 0;
 }
+
 
 .panel-card {
   padding: 1.1rem;

@@ -91,10 +91,10 @@ onMounted(initialize)
       <section v-if="selectedCity" class="city-detail">
         <header><p class="eyebrow">{{ selectedCity.country }} · {{ selectedCity.continent }}</p><h2>{{ selectedCity.name }}</h2><p>50 level Classic · Selesaikan semua level untuk membuka achievement kota dan petualangan berikutnya.</p></header>
         <CityIllustration :city="selectedCity" :revealed-count="selectedCityProgress.length" />
-        <p class="city-progress">{{ selectedCityProgress.length }} / 50 keping terbuka <span v-if="completedCitySet.has(selectedCity.id)">· Achievement diperoleh</span></p>
+        <p v-if="completedCitySet.has(selectedCity.id)" class="city-achievement">★ Achievement kota diperoleh</p>
         <div class="level-grid" aria-label="Level kota">
-          <button v-for="level in 50" :key="level" type="button" class="level-button" :class="{ 'is-complete': selectedCityProgress.includes(level) }" :disabled="level > nextLevel" @click="playLevel(level)">
-            <span>{{ level }}</span><span v-if="selectedCityProgress.includes(level)" aria-label="Selesai">✓</span>
+          <button v-for="level in 50" :key="level" type="button" class="level-button" :class="{ 'is-complete': selectedCityProgress.includes(level), 'is-current': level === nextLevel && !selectedCityProgress.includes(level) }" :aria-label="`Level ${level}${selectedCityProgress.includes(level) ? ', selesai' : level === nextLevel ? ', siap dimainkan' : ', terkunci'}`" :disabled="level > nextLevel" @click="playLevel(level)">
+            <span>{{ level }}</span><span v-if="selectedCityProgress.includes(level)" aria-hidden="true">✓</span><span v-else-if="level > nextLevel" class="level-lock" aria-hidden="true">·</span>
           </button>
         </div>
       </section>
@@ -115,10 +115,15 @@ onMounted(initialize)
 .city-detail { display: grid; gap: .8rem; }
 .city-detail h2 { margin: .2rem 0; }
 .city-detail header p:last-child { color: var(--color-ink-muted); }
-.city-progress { margin: 0; color: var(--color-ink-muted); font-weight: 700; }
-.level-grid { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: .35rem; }
-.level-button { display: flex; justify-content: space-between; align-items: center; min-width: 0; aspect-ratio: 1; padding: .25rem; border: 1px solid var(--color-line); border-radius: .4rem; background: var(--color-surface); color: var(--color-ink); font-size: .82rem; }
+.city-achievement { margin: -.25rem 0 0; color: var(--color-accent); font-size: .84rem; font-weight: 750; }
+.level-grid { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: .4rem; }
+.level-button { display: grid; place-items: center; position: relative; min-width: 0; aspect-ratio: 1; padding: .2rem; border: 1px solid var(--color-line); border-radius: .65rem; background: var(--color-surface); color: var(--color-ink); font-size: .84rem; font-weight: 650; font-variant-numeric: tabular-nums; transition: border-color 150ms ease, background 150ms ease, transform 150ms ease; }
+.level-button:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--color-accent); }
+.level-button:disabled { color: var(--color-ink-muted); opacity: .48; }
 .level-button.is-complete { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
+.level-button.is-current { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.level-lock { position: absolute; top: .1rem; right: .25rem; color: var(--color-ink-muted); }
 @media (max-width: 760px) { .city-layout { grid-template-columns: minmax(0, 1fr); } .city-list { max-height: 14rem; grid-template-columns: repeat(2,minmax(0,1fr)); } .city-list .eyebrow { grid-column: 1/-1; } }
-@media (max-width: 480px) { .city-list { grid-template-columns: minmax(0, 1fr); } .level-grid { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+@media (max-width: 760px) { .level-grid { grid-template-columns: repeat(5,minmax(0,1fr)); gap: .55rem; } .level-button { border-radius: .75rem; font-size: .92rem; } }
+@media (max-width: 480px) { .city-list { grid-template-columns: minmax(0, 1fr); } }
 </style>

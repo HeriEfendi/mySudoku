@@ -249,7 +249,7 @@ describe('ClassicGameView', () => {
     expect(startClassicGame).toHaveBeenLastCalledWith('easy', 1000, expect.any(String), undefined)
   })
 
-  it('requires confirmation before replacing an unfinished game and recovers corrupt storage', async () => {
+  it('recovers corrupt storage and keeps new-game options out of active gameplay', async () => {
     vi.mocked(loadActiveGame).mockRejectedValueOnce(
       new AppIpcError('STORAGE_CORRUPT_DATA', 'Snapshot permainan lokal rusak.', {
         retryable: false,
@@ -262,17 +262,12 @@ describe('ClassicGameView', () => {
     await flushPromises()
     expect(deleteActiveGame).toHaveBeenCalledWith('classic')
 
-    // Start a game, then request new game -> triggers confirm dialog
+    // Start a game; the new-game panel stays out of the active gameplay screen.
     await wrapper.get('.side-panel .primary-button').trigger('click')
     await flushPromises()
-    await wrapper.get('.side-panel .primary-button').trigger('click')
     expect(startClassicGame).toHaveBeenCalledTimes(1)
-
-    const restartDialog = wrapper.findAll('dialog')[1]!.element as HTMLDialogElement
-    restartDialog.returnValue = 'confirm'
-    await wrapper.findAll('dialog')[1]!.trigger('close')
-    await flushPromises()
-    expect(startClassicGame).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.side-panel .primary-button').exists()).toBe(false)
+    expect(wrapper.find('.surrender-card').exists()).toBe(true)
   })
 
   it('confirms surrender, persists an ended snapshot, and does not record a win or timeout', async () => {

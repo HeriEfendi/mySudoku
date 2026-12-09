@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import DesktopWindowControls from '../shared/window/DesktopWindowControls.vue'
-
 withDefaults(
   defineProps<{
     subtitle?: string
@@ -42,7 +40,6 @@ withDefaults(
 
         <div class="shell-actions">
           <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
-          <DesktopWindowControls />
         </div>
       </div>
     </header>

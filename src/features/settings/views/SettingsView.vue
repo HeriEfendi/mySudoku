@@ -6,6 +6,7 @@ import { useThemePreference, type ThemePreference } from '../../../shared/theme/
 import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import ThemeSelector from '../../../shared/ui/ThemeSelector.vue'
+import DesktopWindowControls from '../../../shared/window/DesktopWindowControls.vue'
 import { deleteActiveGame } from '../../classic/api/gameStorage'
 
 const { currentTheme, systemPrefersDark, updateThemePreference } = useThemePreference()
@@ -13,6 +14,7 @@ const statusMessage = ref('')
 const errorMessage = ref('')
 const showDeleteConfirm = ref(false)
 const isSavingTheme = ref(false)
+const isDesktop = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
 async function handleThemeChange(theme: ThemePreference) {
   errorMessage.value = ''
@@ -61,6 +63,12 @@ async function confirmDeleteClassic() {
         :disabled="isSavingTheme"
         @update:model-value="handleThemeChange"
       />
+    </section>
+
+    <section v-if="isTauri() && isDesktop" class="panel-card">
+      <h2>Jendela Desktop</h2>
+      <p class="panel-desc">Atur posisi jendela saat bekerja di desktop. Kontrol ini tidak ditampilkan saat bermain.</p>
+      <DesktopWindowControls />
     </section>
 
     <section class="panel-card">
