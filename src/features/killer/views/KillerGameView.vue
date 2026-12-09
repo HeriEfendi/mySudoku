@@ -251,6 +251,12 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           :disabled="!game.hasActiveGame.value || game.completed.value || loading"
           @select="game.selectCell"
         />
+        <NumberPad
+          :counts="game.digitCounts.value"
+          :active-digit="game.activeDigit.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || loading"
+          @choose="game.inputDigit"
+        />
         <ActionToolbar
           :can-undo="game.canUndo.value"
           :can-redo="game.canRedo.value"
@@ -266,14 +272,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           @hint="requestHintWithConfirm"
           @surrender="confirmSurrender = true"
         />
-        <NumberPad
-          :counts="game.digitCounts.value"
-          :active-digit="game.activeDigit.value"
-          :disabled="!game.hasActiveGame.value || game.completed.value || loading"
-          @choose="game.inputDigit"
-        />
       </div>
-      <aside class="panel-card">
+      <aside v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
         <h2>Puzzle Killer Baru</h2>
         <p>Setiap kandang memiliki target jumlah dan tidak boleh mengulang angka.</p>
         <DifficultyPicker v-model="difficulty" :options="options" :disabled="loading" aria-label="Pilih tingkat Killer" />
@@ -339,5 +339,5 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 @media (max-width: 560px) { .killer-header { gap: .45rem; } .meta-stats { justify-content: flex-end; gap: .45rem; } .exit-label { display: none; } }
 @media (max-width: 390px) { .killer-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; } .meta-stats { grid-column: 1 / -1; justify-content: flex-start; padding-left: .15rem; } }
 @media (max-width: 400px) { .meta-stats { gap: .55rem; } .meta-stats :deep(.timer-label) { display: none; } }
-@media (orientation: portrait) { .board-column { gap: .45rem; padding: .35rem 0; border: 0; border-radius: 0; background: transparent; } }
+@media (orientation: portrait) { .killer-page { display: flex; min-height: calc(100dvh - 2rem); padding-bottom: 5.25rem; flex-direction: column; } .killer-layout { display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; align-self: stretch; } .board-column { display: flex; flex: 1 1 auto; width: 100%; min-width: 0; min-height: max(34rem, calc(100dvh - 9rem)); flex-direction: column; align-self: stretch; align-items: center; justify-content: space-evenly; gap: .45rem; padding: .35rem 0; border: 0; border-radius: 0; background: transparent; } .board-column :deep(.sudoku-board), .board-column :deep(.number-pad) { width: min(100%, 31rem); align-self: center; } .action-toolbar { position: fixed; z-index: 20; right: max(.75rem, env(safe-area-inset-right)); bottom: 0; left: max(.75rem, env(safe-area-inset-left)); width: min(calc(100% - 1.5rem), 31rem); margin-inline: auto; padding: .55rem .5rem max(.55rem, env(safe-area-inset-bottom)); border: 1px solid var(--color-line); border-bottom: 0; border-radius: 1rem 1rem 0 0; background: var(--color-canvas); box-shadow: 0 -.5rem 1.5rem rgb(0 0 0 / 12%); } }
 </style>

@@ -408,6 +408,13 @@ onBeforeUnmount(() => {
           @select="game.selectCell"
         />
 
+        <NumberPad
+          :counts="game.digitCounts.value"
+          :active-digit="game.activeDigit.value"
+          :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
+          @choose="game.inputDigit"
+        />
+
         <ActionToolbar
           :can-undo="game.canUndo.value"
           :can-redo="game.canRedo.value"
@@ -422,13 +429,6 @@ onBeforeUnmount(() => {
           @toggle-notes="game.toggleNotesMode"
           @hint="requestHintWithConfirm"
           @surrender="showSurrenderConfirm = true"
-        />
-
-        <NumberPad
-          :counts="game.digitCounts.value"
-          :active-digit="game.activeDigit.value"
-          :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
-          @choose="game.inputDigit"
         />
       </div>
 
@@ -837,17 +837,50 @@ onBeforeUnmount(() => {
 }
 
 @media (orientation: portrait) {
+  .classic-page { display: flex; min-height: calc(100dvh - 2rem); padding-bottom: 5.25rem; flex-direction: column; }
+
   .shortcuts-card {
     display: none;
   }
 
+  .play-layout { width: 100%; align-self: stretch; }
+
   .board-column {
+    flex: 1;
+    width: 100%;
+    align-self: stretch;
+    justify-content: space-evenly;
+    min-height: max(34rem, calc(100dvh - 9rem));
     gap: 0.45rem;
     padding: 0.35rem 0;
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+  }
+
+  .board-column :deep(.sudoku-board),
+  .board-column :deep(.number-pad) {
+    width: min(100%, 31rem);
+    align-self: center;
+  }
+
+  .play-layout { display: flex; flex: 1; min-height: 0; }
+
+  .action-toolbar {
+    position: fixed;
+    z-index: 20;
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: 0;
+    left: max(0.75rem, env(safe-area-inset-left));
+    width: min(calc(100% - 1.5rem), 31rem);
+    margin-inline: auto;
+    padding: .55rem .5rem max(.55rem, env(safe-area-inset-bottom));
+    border: 1px solid var(--color-line);
+    border-bottom: 0;
+    border-radius: 1rem 1rem 0 0;
+    background: var(--color-canvas);
+    box-shadow: 0 -0.5rem 1.5rem rgb(0 0 0 / 12%);
   }
 }
 

@@ -267,7 +267,7 @@ describe('ClassicGameView', () => {
     await flushPromises()
     expect(startClassicGame).toHaveBeenCalledTimes(1)
     expect(wrapper.find('.side-panel .primary-button').exists()).toBe(false)
-    expect(wrapper.find('.surrender-card').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Menyerah dari permainan"]').exists()).toBe(true)
   })
 
   it('confirms surrender, persists an ended snapshot, and does not record a win or timeout', async () => {
@@ -275,7 +275,7 @@ describe('ClassicGameView', () => {
     await wrapper.get('.side-panel .primary-button').trigger('click')
     await flushPromises()
 
-    await wrapper.get('.side-panel button.secondary-button').trigger('click')
+    await wrapper.get('[aria-label="Menyerah dari permainan"]').trigger('click')
     const surrenderDialog = wrapper.findAll('dialog').find((dialog) => dialog.text().includes('Menyerah dari permainan'))!
     expect(surrenderDialog.text()).toContain('🏳️')
     surrenderDialog.element.returnValue = 'cancel'
@@ -283,7 +283,7 @@ describe('ClassicGameView', () => {
     await flushPromises()
     expect(wrapper.get('[data-cell-index="2"]').attributes('disabled')).toBeUndefined()
 
-    await wrapper.get('.side-panel button.secondary-button').trigger('click')
+    await wrapper.get('[aria-label="Menyerah dari permainan"]').trigger('click')
     const confirmation = wrapper.findAll('dialog').find((dialog) => dialog.text().includes('Menyerah dari permainan'))!
     confirmation.element.returnValue = 'confirm'
     await confirmation.trigger('close')
@@ -344,7 +344,7 @@ describe('ClassicGameView', () => {
     const wrapper = await mountClassicView({ contentId: TOURNAMENT_PROGRESS_ID, contentItemId: run.runId, contentLevel: '1', seed: run.roundSeeds[0], start: '1', difficulty: 'easy' })
     await flushPromises()
 
-    await wrapper.get('.side-panel button.secondary-button').trigger('click')
+    await wrapper.get('[aria-label="Menyerah dari permainan"]').trigger('click')
     const confirmation = wrapper.findAll('dialog').find((dialog) => dialog.text().includes('Menyerah dari permainan'))!
     confirmation.element.returnValue = 'confirm'
     await confirmation.trigger('close')
