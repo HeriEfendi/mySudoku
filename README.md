@@ -4,6 +4,8 @@ Aplikasi Sudoku offline-first untuk Android, Windows, Linux, dan macOS menggunak
 
 Metode rating logika: [Classic](./src-tauri/CLASSIC_RATING.md) dan [Killer](./src-tauri/KILLER_RATING.md).
 
+Ikon aplikasi orisinal bersumber dari [app-icon.svg](./src-tauri/icons/app-icon.svg). Format PNG, ICO, ICNS, dan aset mipmap Android dihasilkan dengan `npx tauri icon src-tauri/icons/app-icon.svg --output src-tauri/icons`.
+
 ## Status
 
 Implementasi fitur inti **Tahap 0–4** sudah aktif:
