@@ -96,6 +96,14 @@ Jalankan pada host/toolchain masing-masing platform:
   npm run tauri:android:build
   ```
 
+### GitHub Actions release
+
+Workflow `.github/workflows/release.yml` membangun dan melampirkan installer untuk seluruh target ketika tag versi `v*` didorong, misalnya `v0.1.0`. Workflow juga dapat dijalankan manual melalui `workflow_dispatch` dengan tag yang sudah ada. Output mencakup Linux `.deb`, `.rpm`, dan Arch Linux `.pkg.tar.zst` (tidak membuat AppImage), Windows `.msi`/`.exe` (NSIS), macOS `.dmg`, serta APK Android. Paket Android yang dibangun adalah APK unsigned untuk distribusi langsung; workflow ini tidak menerbitkan ke Google Play.
+
+Linux `.deb`/`.rpm` dan desktop Windows/macOS dibuat melalui `tauri-action`; paket pacman dibangun dari binary Linux hasil CI di lingkungan Arch Linux. GitHub Release diterbitkan setelah seluruh job build sukses. Build otomatis bukan pengganti smoke test manual pada setiap OS.
+
+Untuk membuat release dari branch `main`, jalankan `npm run release 0.7.2` (ganti versinya). Script memastikan working tree bersih dan tag belum ada, menyelaraskan versi package/npm, Tauri, dan Cargo, membuat commit versi, lalu push `main` dan tag `v0.7.2`. Push tag memicu workflow di atas. Pastikan perubahan fitur sudah dicommit/push ke `main` terlebih dahulu; script sengaja berhenti jika branch bukan `main` atau working tree masih berisi perubahan.
+
 ## Lokasi data lokal dan prosedur reset
 
 Semua progres, snapshot permainan aktif, arsip Daily, statistik lokal, progres Koleksi/Petualangan Kota/Turnamen, serta preferensi tema disimpan secara lokal di perangkat (tanpa akun atau server).

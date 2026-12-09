@@ -12,6 +12,7 @@
     "tauri:android:init": "tauri android init",
     "tauri:android:dev": "tauri android dev",
     "tauri:android:build": "tauri android build",
+    "release": "node scripts/release.mjs",
     "sync:types": "cd src-tauri && cargo test typescript",
     "preview": "vite preview",
     "test:unit": "vitest",
