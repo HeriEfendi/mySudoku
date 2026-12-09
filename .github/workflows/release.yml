@@ -29,10 +29,10 @@ jobs:
           - os: macos-latest
             bundles: dmg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -49,7 +49,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: --bundles ${{ matrix.bundles }}
-          uploadWorkflowArtifacts: true
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.os }}
+          path: src-tauri/target/release/bundle/**/*
+          if-no-files-found: error
       - name: Build Arch pacman package
         if: runner.os == 'Linux'
         env:
@@ -57,7 +62,7 @@ jobs:
         run: bash .github/scripts/build-pacman-package.sh "${RELEASE_TAG#v}"
       - name: Upload Arch pacman package
         if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-pacman
           path: ./*.pkg.tar.zst
@@ -67,14 +72,14 @@ jobs:
     name: Android APK
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -102,7 +107,7 @@ jobs:
           mkdir -p release-assets
           mv "$apk" "release-assets/my-sudoku-${RELEASE_TAG#v}-android-universal.apk"
       - name: Upload Android APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: release-assets/*.apk
@@ -113,7 +118,7 @@ jobs:
     needs: [desktop, android]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: release-assets
           merge-multiple: true
