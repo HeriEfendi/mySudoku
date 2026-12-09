@@ -93,11 +93,19 @@ jobs:
         run: npm run tauri:android:init
       - name: Build Android APK
         run: npm run tauri:android:build -- --apk
+      - name: Normalize Android APK filename
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          apk="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+          test -n "$apk"
+          mkdir -p release-assets
+          mv "$apk" "release-assets/my-sudoku-${RELEASE_TAG#v}-android-universal.apk"
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: release-assets/*.apk
           if-no-files-found: error
 
   publish:
