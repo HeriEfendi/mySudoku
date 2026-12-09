@@ -104,6 +104,8 @@ Workflow `.github/workflows/release.yml` membangun dan melampirkan installer unt
 
 Linux `.deb`/`.rpm` dan desktop Windows/macOS dibuat melalui `tauri-action`; hasil bundlenya diunggah sebagai workflow artifacts lalu digabung dengan APK Android dan paket pacman untuk GitHub Release. Paket pacman dibangun dari binary Linux hasil CI di lingkungan Arch Linux. GitHub Release diterbitkan setelah seluruh job build sukses. Build otomatis bukan pengganti smoke test manual pada setiap OS.
 
+Release notes dibuat dari commit satu per satu sejak tag sebelumnya, dengan tautan langsung ke setiap commit dan tautan perbandingan lengkap; jadi ringkasan tetap terisi walaupun perubahan tidak dibuat melalui pull request.
+
 Untuk membuat release dari branch `main`, jalankan `npm run release 0.7.2` (ganti versinya). Script memastikan working tree bersih dan tag belum ada, menyelaraskan versi package/npm, Tauri, dan Cargo, membuat commit versi, lalu push `main` dan tag `v0.7.2`. Push tag memicu workflow di atas. Pastikan perubahan fitur sudah dicommit/push ke `main` terlebih dahulu; script sengaja berhenti jika branch bukan `main` atau working tree masih berisi perubahan.
 
 ## Lokasi data lokal dan prosedur reset
