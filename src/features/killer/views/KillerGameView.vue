@@ -47,10 +47,12 @@ const statusText = computed(() => {
   }
   return ''
 })
-const result = computed<'win' | 'surrender' | 'timeout'>(() =>
+const result = computed<'win' | 'surrender' | 'timeout' | 'mistakes'>(() =>
   game.activeSnapshot.value?.timedOut
     ? 'timeout'
-    : game.activeSnapshot.value?.abandoned
+    : (game.activeSnapshot.value?.mistakes ?? 0) >= 3
+      ? 'mistakes'
+      : game.activeSnapshot.value?.abandoned
       ? 'surrender'
       : game.entries.value.every((v, i) => v === game.activeSnapshot.value?.solution[i])
         ? 'win'
@@ -99,6 +101,7 @@ async function createGame() {
       notes: Array.from({ length: 81 }, () => []),
       elapsedSeconds: 0,
       hintsUsed: 0,
+      mistakes: 0,
       completed: false,
       abandoned: false,
       undoStack: [],
@@ -198,11 +201,18 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
       <div class="mode-meta">
         <span class="mode-pill">Killer Sudoku</span>
         <strong>{{ classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? difficulty) }}</strong>
+        <button type="button" class="exit-game-button" aria-label="Kembali ke Beranda" @click="router.push('/')">
+          <span aria-hidden="true">←</span><span class="exit-label">Beranda</span>
+        </button>
       </div>
       <div class="meta-stats">
         <GameTimer :seconds="game.elapsedSeconds.value" :paused="game.isPausedByLifecycle.value" />
         <span class="hint-counter" :aria-label="`Petunjuk digunakan: ${game.hintsUsed.value}`">
           Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
+        </span>
+        <span class="mistake-counter" :class="{ 'is-critical': (game.activeSnapshot.value?.mistakes ?? 0) >= 2 }">
+          Kesalahan <strong>{{ game.activeSnapshot.value?.mistakes ?? 0 }}/3</strong>
+          <span>· Sisa {{ Math.max(0, 3 - (game.activeSnapshot.value?.mistakes ?? 0)) }}</span>
         </span>
       </div>
     </header>
@@ -296,11 +306,20 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 </template>
 
 <style scoped>
-.killer-page { display: grid; gap: 1rem; }
-.killer-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
-.mode-meta, .meta-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.hint-counter { padding: .35rem .65rem; border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-ink-muted); font-size: .85rem; }
+.killer-page { display: grid; gap: .7rem; }
+.killer-header { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: .6rem; min-width: 0; }
+.exit-game-button { display: inline-flex; min-height: 2rem; align-items: center; gap: .35rem; padding: .25rem .6rem; border: 1px solid var(--color-line); border-radius: 999px; background: var(--color-surface); color: var(--color-ink-muted); font-size: .8rem; font-weight: 650; }
+.exit-game-button:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.mode-meta, .meta-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; }
+.meta-stats { flex-wrap: nowrap; justify-content: flex-end; gap: .7rem; }
+.meta-stats :deep(.game-timer) { gap: .3rem; padding: 0; border: 0; background: transparent; }
+.meta-stats :deep(.timer-label) { font-size: .72rem; }
+.meta-stats :deep(.timer-value) { font-size: .84rem; }
+.hint-counter { padding: 0; color: var(--color-ink-muted); font-size: .78rem; white-space: nowrap; }
 .hint-counter strong { color: var(--color-ink); }
+.mistake-counter { color: var(--color-ink-muted); font-size: .76rem; white-space: nowrap; }
+.mistake-counter strong { color: var(--color-ink); }
+.mistake-counter.is-critical, .mistake-counter.is-critical strong { color: var(--color-danger); }
 .completion-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; border: 1px solid var(--color-accent); border-radius: var(--radius-lg); background: var(--color-accent-soft); }
 .completion-card h2 { margin: 0 0 .25rem; color: var(--color-accent); font-size: 1.15rem; }
 .completion-card p { margin: 0; color: var(--color-ink); }
@@ -316,4 +335,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 .primary-button { border: 0; background: var(--color-accent); color: var(--color-accent-ink); }
 .secondary-button { border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); }
 @media (max-width: 760px) { .killer-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .killer-header { gap: .45rem; } .meta-stats { justify-content: flex-end; gap: .45rem; } .exit-label { display: none; } }
+@media (max-width: 390px) { .killer-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; } .meta-stats { grid-column: 1 / -1; justify-content: flex-start; padding-left: .15rem; } }
+@media (max-width: 400px) { .meta-stats { gap: .55rem; } .meta-stats :deep(.timer-label) { display: none; } }
+@media (orientation: portrait) { .board-column { gap: .45rem; padding: .35rem 0; border: 0; border-radius: 0; background: transparent; } }
 </style>

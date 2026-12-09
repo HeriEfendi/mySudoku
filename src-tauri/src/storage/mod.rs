@@ -76,6 +76,9 @@ pub struct ActiveGameSnapshot {
     pub notes: Vec<Vec<u8>>,
     pub elapsed_seconds: u32,
     pub hints_used: u16,
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub mistakes: u8,
     pub completed: bool,
     #[serde(default)]
     pub abandoned: bool,
@@ -737,6 +740,13 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
             "snapshot schema version is unsupported",
         ));
     }
+    if snapshot.mistakes > 3
+        || (snapshot.mistakes == 3 && (!snapshot.completed || !snapshot.abandoned))
+    {
+        return Err(StoreError::InvalidSnapshot(
+            "three mistakes must end the game as an abandoned result",
+        ));
+    }
     if !matches!(
         snapshot.mode.as_str(),
         "classic" | "daily" | "timed" | "killer"
@@ -955,6 +965,7 @@ mod tests {
                 notes: vec![Vec::new(); CELL_COUNT],
                 elapsed_seconds: 0,
                 hints_used: 0,
+                mistakes: 0,
                 completed: false,
                 abandoned: false,
                 undo_stack: Vec::new(),
@@ -986,6 +997,7 @@ mod tests {
             notes: vec![Vec::new(); CELL_COUNT],
             elapsed_seconds: 31,
             hints_used: 0,
+            mistakes: 0,
             completed: false,
             abandoned: false,
             undo_stack: Vec::new(),

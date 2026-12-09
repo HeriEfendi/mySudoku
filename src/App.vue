@@ -7,6 +7,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { initializeCityCampaign } from './features/cityAdventure/api/cityCampaignStorage'
 
 const route = useRoute()
+const isGameplayRoute = computed(() => ['classic', 'killer'].includes(String(route.name ?? '')))
 
 const pageSubtitle = computed(() => {
   if (route.name === 'classic') return 'Permainan Classic'
@@ -28,7 +29,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <AppShell :subtitle="pageSubtitle">
+  <AppShell :subtitle="pageSubtitle" :focus-mode="isGameplayRoute">
     <RouterView />
   </AppShell>
 </template>

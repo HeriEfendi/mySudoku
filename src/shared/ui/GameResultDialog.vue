@@ -4,7 +4,7 @@ import { computed, ref, useId, watch } from 'vue'
 const props = withDefaults(
   defineProps<{
     open: boolean
-    result: 'win' | 'surrender' | 'timeout'
+    result: 'win' | 'surrender' | 'timeout' | 'mistakes'
     time: string
     hints: number
     actionLabel?: string
@@ -16,8 +16,8 @@ const props = withDefaults(
 const emit = defineEmits<{ newGame: []; dismiss: [] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 const titleId = useId()
-const title = computed(() => ({ win: 'Selamat, kamu berhasil!', surrender: 'Permainan dihentikan', timeout: 'Waktu tantangan habis' })[props.result])
-const message = computed(() => ({ win: 'Puzzle berhasil diselesaikan. Hebat!', surrender: 'Permainan dihentikan dan progres ini disimpan. Kamu bisa memulai puzzle baru.', timeout: 'Waktu habis. Percobaan ini telah berakhir.' })[props.result])
+const title = computed(() => ({ win: 'Selamat, kamu berhasil!', surrender: 'Permainan dihentikan', timeout: 'Waktu tantangan habis', mistakes: 'Kesempatan habis' })[props.result])
+const message = computed(() => ({ win: 'Puzzle berhasil diselesaikan. Hebat!', surrender: 'Permainan dihentikan dan progres ini disimpan. Kamu bisa memulai puzzle baru.', timeout: 'Waktu habis. Percobaan ini telah berakhir.', mistakes: 'Kamu sudah membuat tiga kesalahan. Permainan ini berakhir.' })[props.result])
 
 watch(() => props.open, (open) => {
   if (!dialog.value) return
@@ -38,7 +38,7 @@ function close() { emit('dismiss') }
     <div v-if="result === 'win'" class="result-icon" aria-hidden="true">
       <svg viewBox="0 0 96 96" role="presentation"><path d="M28 14h40v13c0 19-8 31-20 35-12-4-20-16-20-35V14Z"/><path d="M28 23H13v8c0 13 8 20 19 21M68 23h15v8c0 13-8 20-19 21M48 62v14m-16 7h32M39 76h18"/><path d="m48 23 3.5 7 7.5 1-5.5 5.2 1.3 7.3-6.8-3.7-6.8 3.7 1.3-7.3-5.5-5.2 7.5-1L48 23Z" class="trophy-star"/></svg>
     </div>
-    <div v-else class="result-icon small-icon" aria-hidden="true">{{ result === 'surrender' ? '🏳️' : '⏱️' }}</div>
+    <div v-else class="result-icon small-icon" aria-hidden="true">{{ result === 'surrender' ? '🏳️' : result === 'mistakes' ? '⚠️' : '⏱️' }}</div>
     <p class="eyebrow">HASIL PERMAINAN</p>
     <h1 :id="titleId" class="result-title">{{ title }}</h1>
     <p class="result-message">{{ message }}</p>

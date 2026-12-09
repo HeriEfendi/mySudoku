@@ -94,6 +94,7 @@ function currentSnapshot(): ActiveGameSnapshot | null {
     notes: Array.from({ length: 81 }, () => []),
     elapsedSeconds: 0,
     hintsUsed: 0,
+    mistakes: 0,
     completed: false,
     abandoned: false,
     undoStack: [],

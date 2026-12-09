@@ -58,7 +58,7 @@ Keputusan berikut mengikat implementasi MVP:
 8. Tingkat kesulitan Killer yang ditampilkan pada Sudoku.com adalah empat tingkat; tingkat Classic menampilkan enam. Jumlah dan label lokal harus mengikuti daftar pada butir 6.
 9. Classic mengikuti aturan satu angka 1–9 tanpa pengulangan pada setiap baris, kolom, dan kotak 3×3. Generator hanya boleh mengeluarkan puzzle dengan tepat satu solusi; solusi tidak ditampilkan kecuali melalui petunjuk satu sel atau setelah permainan selesai.
 10. Satu permainan aktif per mode/jenis tantangan disimpan lokal. Memulai ulang atau mengganti puzzle yang belum selesai meminta konfirmasi.
-11. Konflik aturan ditandai tetapi tidak otomatis menghapus atau menolak angka. Tidak ada penalti kesalahan pada mode Classic biasa.
+11. Konflik aturan ditandai tetapi tidak otomatis menghapus atau menolak angka. Input angka jawaban yang berbeda dari solusi menambah kesalahan pada semua mode; kesalahan ketiga langsung mengakhiri permainan sebagai gagal. Undo/redo dan penghapusan tidak mengurangi kesalahan yang sudah tercatat.
 12. Timer durasi Classic/Killer berjalan selama aplikasi desktop terbuka, meski jendelanya tidak fokus atau dipin di atas aplikasi lain; di Android timer berjalan hanya saat aplikasi di foreground. Timer berhenti ketika aplikasi ditutup/suspended dan dipulihkan saat dibuka lagi. Hitung mundur Tantangan Waktu terus berjalan selama aplikasi desktop terbuka, tetapi dijeda saat aplikasi Android masuk latar atau aplikasi ditutup, lalu dilanjutkan dari sisa waktu. Waktu habis mengakhiri percobaan.
 13. Daily Challenge memakai tanggal lokal perangkat. Puzzle harian dibuat deterministik dari tanggal ISO, mode, dan versi algoritma generator; tanggal lampau sejak rilis dapat dibuat kembali tanpa paket puzzle harian tetap.
 14. Generator tidak menjanjikan puzzle baru yang tak terbatas secara matematis. Aplikasi membuat puzzle secara on-demand, menyimpan fingerprint minimal 1.000 puzzle terakhir per mode/kesulitan untuk menghindari pengulangan lokal, lalu mencoba seed baru jika menemukan duplikat.
@@ -131,7 +131,10 @@ Keputusan berikut mengikat implementasi MVP:
 - Sorotan angka kembar tetap terlihat bersamaan dengan sorotan sel terpilih dan baris/kolom/kotak terkait, tetapi setiap jenis sorotan mempunyai tampilan berbeda.
 - Jika nilai yang dimasukkan menyebabkan duplikasi pada baris, kolom, atau kotak 3×3, sel yang berkonflik ditandai.
 - Penanda konflik diperbarui ketika papan berubah dan tidak menghapus nilai pengguna.
-- Tidak ada penanda benar/salah per sel sebelum pemeriksaan penyelesaian.
+- Tampilkan jumlah kesalahan saat ini dari maksimum tiga.
+- Setiap input angka jawaban yang berbeda dari solusi dihitung satu kali; catatan kandidat tidak dihitung. Kesalahan tersimpan pada snapshot dan tidak berkurang oleh undo/redo maupun hapus.
+- Kesalahan ketiga langsung mengakhiri semua mode permainan sebagai gagal, menghentikan timer, menyimpan hasil tidak menang, serta menampilkan hasil permainan.
+- Penanda benar/salah per sel mengikuti status konflik; jawaban salah terhadap solusi tetap dihitung meskipun tidak membuat duplikasi Sudoku.
 
 ### FR-04 — Catatan kandidat
 

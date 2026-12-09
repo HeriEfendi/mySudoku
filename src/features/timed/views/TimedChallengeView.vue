@@ -31,7 +31,7 @@ async function start() {
       killerCages: [],
       contentId: null, contentItemId: null, contentLevel: null,
       entries: generated.puzzle, notes: Array.from({ length: 81 }, () => []), elapsedSeconds: 0,
-      hintsUsed: 0, completed: false, abandoned: false, undoStack: [], redoStack: [],
+      hintsUsed: 0, mistakes: 0, completed: false, abandoned: false, undoStack: [], redoStack: [],
     }
     await saveActiveGame(snapshot)
     await router.push({ path: '/classic', query: { mode: 'timed' } })

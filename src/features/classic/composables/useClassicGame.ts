@@ -104,6 +104,7 @@ export function useClassicGame() {
       notes: cloneNotes(notes.value),
       elapsedSeconds: elapsedSeconds.value,
       hintsUsed: hintsUsed.value,
+      mistakes: base.mistakes ?? 0,
       completed: completed.value,
       undoStack: undoStack.value.map((item) => ({
         ...item,
@@ -143,6 +144,25 @@ export function useClassicGame() {
     conflictingIndices.value = evaluation.conflictingCells
     wrongIndices.value = evaluation.wrongCells
 
+    if ((base.mistakes ?? 0) >= 3 && !evaluation.isSolved) {
+      completed.value = true
+      base.completed = true
+      base.abandoned = true
+      statusMessage.value = 'Tiga kesalahan. Permainan berakhir.'
+      persistSnapshot()
+      if (base.mode !== 'classic' && isTauri()) {
+        try {
+          await recordGameResult(
+            { ...base, elapsedSeconds: elapsedSeconds.value, hintsUsed: hintsUsed.value, completed: false, abandoned: true },
+            false,
+          )
+        } catch (error) {
+          storageWarning.value = toAppIpcError(error, 'Hasil permainan gagal dicatat.').message
+        }
+      }
+      return
+    }
+
     if (evaluation.isSolved) {
       completed.value = true
       statusMessage.value =
@@ -178,6 +198,7 @@ export function useClassicGame() {
   }
 
   function hydrateSnapshot(snapshot: ActiveGameSnapshot): void {
+    snapshot.mistakes ??= 0
     activeSnapshot.value = snapshot
     selectedDifficulty.value = snapshot.difficulty as ClassicDifficulty
     entries.value = [...snapshot.entries]
@@ -276,6 +297,7 @@ export function useClassicGame() {
         notes: emptyNotes(),
         elapsedSeconds: 0,
         hintsUsed: 0,
+        mistakes: 0,
         completed: false,
         abandoned: false,
         undoStack: [],
@@ -358,6 +380,10 @@ export function useClassicGame() {
     if (previousEntry === digit && previousNotes.length === 0) {
       activeDigit.value = digit
       return
+    }
+
+    if (digit !== (activeSnapshot.value.solution[index] ?? 0)) {
+      activeSnapshot.value.mistakes = (activeSnapshot.value.mistakes ?? 0) + 1
     }
 
     entries.value[index] = digit

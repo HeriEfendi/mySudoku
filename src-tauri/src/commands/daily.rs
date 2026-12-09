@@ -67,6 +67,7 @@ pub async fn open_daily_challenge(
         notes: vec![Vec::new(); CELL_COUNT],
         elapsed_seconds: 0,
         hints_used: 0,
+        mistakes: 0,
         completed: false,
         abandoned: false,
         undo_stack: Vec::new(),

@@ -32,11 +32,13 @@ const showHintConfirm = ref(false)
 const showRestartConfirm = ref(false)
 const showSurrenderConfirm = ref(false)
 const resultDismissed = ref(false)
+const restoreToast = ref('')
 const pendingDifficulty = ref<ClassicDifficulty | null>(null)
 const pendingRestartMode = ref<string | null>(null)
 const pendingSeed = ref<string | undefined>()
 const countdownSeconds = ref<number | null>(null)
 let countdownHandle: ReturnType<typeof setInterval> | null = null
+let restoreToastHandle: ReturnType<typeof setTimeout> | null = null
 
 const difficultyLabel = computed(() =>
   classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
@@ -65,9 +67,10 @@ const resultActionLabel = computed(() => {
   if (id === TOURNAMENT_PROGRESS_ID) return 'Lanjut di Turnamen'
   return 'Main puzzle baru'
 })
-const resultType = computed<'win' | 'surrender' | 'timeout'>(() => {
+const resultType = computed<'win' | 'surrender' | 'timeout' | 'mistakes'>(() => {
   const snapshot = game.activeSnapshot.value
   if (snapshot?.timedOut) return 'timeout'
+  if ((snapshot?.mistakes ?? 0) >= 3) return 'mistakes'
   if (snapshot?.abandoned) return 'surrender'
   if (snapshot && game.entries.value.every((value, index) => value === snapshot.solution[index])) return 'win'
   return 'surrender'
@@ -299,8 +302,19 @@ watch(() => game.completed.value, async (completed) => {
   }
 }, { immediate: true })
 
+watch(() => game.statusMessage.value, (message) => {
+  if (!message.includes('sebelumnya dipulihkan.')) return
+  restoreToast.value = message
+  if (restoreToastHandle !== null) clearTimeout(restoreToastHandle)
+  restoreToastHandle = setTimeout(() => {
+    restoreToast.value = ''
+    restoreToastHandle = null
+  }, 3200)
+})
+
 onBeforeUnmount(() => {
   if (countdownHandle !== null) clearInterval(countdownHandle)
+  if (restoreToastHandle !== null) clearTimeout(restoreToastHandle)
   window.removeEventListener('keydown', handleKeydown)
   game.persistSnapshot()
 })
@@ -308,12 +322,21 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="classic-page">
+    <div v-if="restoreToast" class="restore-toast" role="status" aria-live="polite">
+      <span class="toast-mark" aria-hidden="true">✓</span>
+      <span>{{ restoreToast }}</span>
+      <button type="button" aria-label="Tutup pemberitahuan" @click="restoreToast = ''">×</button>
+    </div>
+
     <section class="game-topbar">
       <div class="mode-meta">
         <span class="mode-pill">{{ modeLabel }}</span>
         <strong v-if="game.hasActiveGame.value" class="difficulty-badge">
           {{ difficultyLabel }}
         </strong>
+        <button type="button" class="exit-game-button" aria-label="Kembali ke Beranda" @click="router.push('/')">
+          <span aria-hidden="true">←</span><span class="exit-label">Beranda</span>
+        </button>
       </div>
       <div class="meta-stats">
         <GameTimer
@@ -324,6 +347,10 @@ onBeforeUnmount(() => {
           Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
         </span>
         <span v-if="countdownSeconds !== null" class="hint-counter">Sisa: {{ formatDuration(countdownSeconds) }}</span>
+        <span class="mistake-counter" :class="{ 'is-critical': (game.activeSnapshot.value?.mistakes ?? 0) >= 2 }" aria-live="polite">
+          Kesalahan <strong>{{ game.activeSnapshot.value?.mistakes ?? 0 }}/3</strong>
+          <span class="mistakes-remaining">· Sisa {{ Math.max(0, 3 - (game.activeSnapshot.value?.mistakes ?? 0)) }}</span>
+        </span>
       </div>
     </section>
 
@@ -350,14 +377,14 @@ onBeforeUnmount(() => {
       :message="game.storageWarning.value"
     />
     <StatusBanner
-      v-if="game.statusMessage.value"
+      v-if="game.statusMessage.value && !game.statusMessage.value.includes('sebelumnya dipulihkan.')"
       :kind="game.completed.value ? 'success' : 'info'"
       :message="game.statusMessage.value"
     />
 
     <section v-if="game.completed.value" class="completion-card" aria-label="Ringkasan selesai">
       <div>
-        <h2>{{ resultType === 'timeout' ? 'Waktu tantangan habis' : resultType === 'win' ? 'Puzzle selesai' : 'Permainan dihentikan' }}</h2>
+        <h2>{{ resultType === 'timeout' ? 'Waktu tantangan habis' : resultType === 'mistakes' ? 'Kesempatan habis' : resultType === 'win' ? 'Puzzle selesai' : 'Permainan dihentikan' }}</h2>
         <p>
           Waktu: <strong>{{ formatDuration(game.elapsedSeconds.value) }}</strong> · Petunjuk:
           <strong>{{ game.hintsUsed.value }}</strong>
@@ -405,7 +432,7 @@ onBeforeUnmount(() => {
       </div>
 
       <aside class="side-panel" aria-label="Pengaturan permainan Classic">
-        <div class="panel-card">
+        <div v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
           <h2>Permainan Baru</h2>
           <p class="panel-hint">
             Pilih tingkat kesulitan. Puzzle dibuat lokal dengan verifikasi solusi unik.
@@ -515,15 +542,81 @@ onBeforeUnmount(() => {
 <style scoped>
 .classic-page {
   display: grid;
-  gap: 1rem;
+  gap: 0.7rem;
 }
 
 .game-topbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.restore-toast {
+  position: fixed;
+  z-index: 20;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  width: min(calc(100vw - 2rem), 26rem);
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--color-line);
+  border-radius: 0.9rem;
+  background: var(--color-surface);
+  box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 18%);
+  color: var(--color-ink);
+  font-size: 0.88rem;
+  animation: toast-enter 180ms ease-out;
+}
+
+.toast-mark {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 800;
+}
+
+.restore-toast button {
+  margin-left: auto;
+  padding: 0.1rem 0.3rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-size: 1.25rem;
+}
+
+@keyframes toast-enter {
+  from { opacity: 0; transform: translate(-50%, -0.4rem); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.exit-game-button {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.exit-game-button:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 .mode-meta,
@@ -531,35 +624,105 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.meta-stats {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 0.7rem;
 }
 
 .mode-pill {
-  padding: 0.3rem 0.7rem;
+  padding: 0.25rem 0.6rem;
   border-radius: 99px;
   background: var(--color-accent-soft);
   color: var(--color-accent);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 750;
 }
 
 .difficulty-badge {
-  font-size: 1rem;
+  font-size: 0.92rem;
   color: var(--color-ink);
 }
 
 .hint-counter {
-  padding: 0.35rem 0.65rem;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  padding: 0;
   color: var(--color-ink-muted);
-  font-size: 0.85rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.meta-stats :deep(.game-timer) {
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.meta-stats :deep(.timer-label) {
+  font-size: 0.72rem;
+}
+
+.meta-stats :deep(.timer-value) {
+  font-size: 0.84rem;
+}
+
+@media (max-width: 560px) {
+  .game-topbar {
+    display: flex;
+    gap: 0.45rem;
+  }
+
+  .meta-stats {
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+
+  .exit-label {
+    display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .game-topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.2rem 0.5rem;
+  }
+
+  .meta-stats {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    padding-left: 0.15rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .meta-stats {
+    gap: 0.55rem;
+  }
+
+  .meta-stats :deep(.timer-label) {
+    display: none;
+  }
 }
 
 .hint-counter strong {
   color: var(--color-ink);
 }
+
+.mistake-counter {
+  color: var(--color-ink-muted);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.mistake-counter strong { color: var(--color-ink); }
+.mistake-counter.is-critical,
+.mistake-counter.is-critical strong { color: var(--color-danger); }
 
 .completion-card {
   display: flex;
@@ -596,7 +759,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.6rem;
   padding: clamp(0.75rem, 2.5vw, 1.25rem);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
@@ -678,6 +841,21 @@ onBeforeUnmount(() => {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-size: 0.75rem;
+}
+
+@media (orientation: portrait) {
+  .shortcuts-card {
+    display: none;
+  }
+
+  .board-column {
+    gap: 0.45rem;
+    padding: 0.35rem 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
 }
 
 @media (max-width: 820px) {
