@@ -31,9 +31,9 @@ url='https://github.com/'
 license=('MIT')
 depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'librsvg')
 package() {
-  install -Dm755 "\$srcdir/pkgroot/usr/bin/my-sudoku" "\$pkgdir/usr/bin/my-sudoku"
-  install -Dm644 "\$srcdir/pkgroot/usr/share/applications/my-sudoku.desktop" "\$pkgdir/usr/share/applications/my-sudoku.desktop"
-  install -Dm644 "\$srcdir/pkgroot/usr/share/icons/hicolor/128x128/apps/my-sudoku.png" "\$pkgdir/usr/share/icons/hicolor/128x128/apps/my-sudoku.png"
+  install -Dm755 "\$startdir/pkgroot/usr/bin/my-sudoku" "\$pkgdir/usr/bin/my-sudoku"
+  install -Dm644 "\$startdir/pkgroot/usr/share/applications/my-sudoku.desktop" "\$pkgdir/usr/share/applications/my-sudoku.desktop"
+  install -Dm644 "\$startdir/pkgroot/usr/share/icons/hicolor/128x128/apps/my-sudoku.png" "\$pkgdir/usr/share/icons/hicolor/128x128/apps/my-sudoku.png"
 }
 EOF
 
