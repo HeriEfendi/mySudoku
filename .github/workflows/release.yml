@@ -94,6 +94,65 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "$ANDROID_SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'src-tauri/Cargo.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/gradle.properties" <<'EOF'
+          org.gradle.workers.max=2
+          EOF
+          cat > "$HOME/.gradle/init.d/maven-mirror.gradle" <<'EOF'
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+          def rewriteRepos = { RepositoryHandler repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def url = repo.url.toString()
+                      if (url.startsWith("https://repo.maven.apache.org/maven2") ||
+                          url.startsWith("https://repo1.maven.org/maven2")) {
+                          repo.setUrl(mirrorUrl)
+                      }
+                  }
+              }
+          }
+
+          gradle.settingsEvaluated { settings ->
+              rewriteRepos(settings.pluginManagement.repositories)
+              if (settings.pluginManagement.repositories.isEmpty()) {
+                  settings.pluginManagement.repositories.maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = mirrorUrl
+                  }
+                  settings.pluginManagement.repositories.gradlePluginPortal()
+                  settings.pluginManagement.repositories.google()
+              } else {
+                  def hasMirror = settings.pluginManagement.repositories.any { repo ->
+                      repo instanceof MavenArtifactRepository && repo.url.toString().startsWith(mirrorUrl)
+                  }
+                  if (!hasMirror) {
+                      def mirror = settings.pluginManagement.repositories.maven {
+                          name = "GoogleMavenCentralMirror"
+                          url = mirrorUrl
+                      }
+                      settings.pluginManagement.repositories.remove(mirror)
+                      settings.pluginManagement.repositories.add(0, mirror)
+                  }
+              }
+              rewriteRepos(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { project ->
+              rewriteRepos(project.buildscript.repositories)
+              rewriteRepos(project.repositories)
+          }
+          EOF
       - run: npm ci
       - name: Initialize Tauri Android project
         run: npm run tauri:android:init
