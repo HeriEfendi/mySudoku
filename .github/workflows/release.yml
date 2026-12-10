@@ -101,7 +101,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Android build attempt ${attempt}/3"
-            if npm run tauri:android:build -- --apk --split-per-abi; then
+            if npm run tauri:android:build -- --debug --apk --split-per-abi; then
               exit 0
             fi
             if [[ "$attempt" -lt 3 ]]; then
@@ -120,6 +120,12 @@ jobs:
             src-tauri/gen/android/app/build/outputs/apk \
             release-assets \
             "${RELEASE_TAG#v}"
+      - name: Verify Android APK signatures
+        run: |
+          for apk in release-assets/*.apk; do
+            echo "Verifying $apk"
+            apksigner verify --verbose "$apk"
+          done
       - name: Upload Android APK
         uses: actions/upload-artifact@v7
         with:
