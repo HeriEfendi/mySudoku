@@ -1927,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "my-sudoku"
-version = "0.0.10"
+version = "0.0.11"
 dependencies = [
  "log",
  "rand",
