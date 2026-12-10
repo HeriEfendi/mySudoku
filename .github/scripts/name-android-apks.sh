@@ -14,10 +14,15 @@ for apk in "${apks[@]}"; do
   identifier="${apk,,}"
   case "$identifier" in
     *arm64-v8a*|*aarch64*|*arm64*) abi='arm64-v8a' ;;
-    *armeabi-v7a*|*armv7*) abi='armeabi-v7a' ;;
+    *armeabi-v7a*|*armv7*|*/arm/*|*app-arm-*|*arm-release*) abi='armeabi-v7a' ;;
     *x86_64*) abi='x86_64' ;;
     *x86*) abi='x86' ;;
-    *) echo "Cannot determine ABI from split APK path: $apk" >&2; exit 1 ;;
+    *)
+      echo "Cannot determine ABI from split APK path: $apk" >&2
+      printf 'Discovered APK files:\n' >&2
+      printf '  %s\n' "${apks[@]}" >&2
+      exit 1
+      ;;
   esac
 
   destination="$output_dir/my-sudoku-${version}-android-${abi}.apk"
