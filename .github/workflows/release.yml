@@ -93,6 +93,7 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "$ANDROID_SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
       - run: npm ci
       - name: Initialize Tauri Android project
         run: npm run tauri:android:init
@@ -122,9 +123,15 @@ jobs:
             "${RELEASE_TAG#v}"
       - name: Verify Android APK signatures
         run: |
+          apksigner_bin="${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+          aapt2_bin="${ANDROID_SDK_ROOT}/build-tools/35.0.0/aapt2"
           for apk in release-assets/*.apk; do
             echo "Verifying $apk"
-            apksigner verify --verbose "$apk"
+            "$apksigner_bin" verify --verbose "$apk"
+            badging="$("$aapt2_bin" dump badging "$apk")"
+            echo "$badging" | grep -E "^(package:|launchable-activity:|native-code:)"
+            echo "$badging" | grep -q "^launchable-activity:"
+            echo "$badging" | grep -q "^native-code:"
           done
       - name: Upload Android APK
         uses: actions/upload-artifact@v7
