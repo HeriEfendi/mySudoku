@@ -102,7 +102,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Android build attempt ${attempt}/3"
-            if npm run tauri:android:build -- --debug --apk --split-per-abi; then
+            if npm run tauri:android:build -- --apk --split-per-abi; then
               exit 0
             fi
             if [[ "$attempt" -lt 3 ]]; then
@@ -121,18 +121,65 @@ jobs:
             src-tauri/gen/android/app/build/outputs/apk \
             release-assets \
             "${RELEASE_TAG#v}"
-      - name: Verify Android APK signatures
+      - name: Sign and verify Android APKs
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          zipalign_bin="${ANDROID_SDK_ROOT}/build-tools/35.0.0/zipalign"
           apksigner_bin="${ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
           aapt2_bin="${ANDROID_SDK_ROOT}/build-tools/35.0.0/aapt2"
+          keystore_path="${RUNNER_TEMP}/android-signing.keystore"
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+            store_pass="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD is required when ANDROID_KEYSTORE_BASE64 is set}"
+            key_alias="${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS is required when ANDROID_KEYSTORE_BASE64 is set}"
+            key_pass="${ANDROID_KEY_PASSWORD:-$store_pass}"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured; generating an ephemeral CI signing keystore for sideloading."
+            store_pass="android-ci-release"
+            key_pass="android-ci-release"
+            key_alias="mysudoku"
+            rm -f "$keystore_path"
+            keytool -genkeypair \
+              -keystore "$keystore_path" \
+              -alias "$key_alias" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$store_pass" \
+              -keypass "$key_pass" \
+              -dname "CN=mySudoku, OU=Mobile, O=mySudoku, L=ID, S=ID, C=ID"
+          fi
+
           for apk in release-assets/*.apk; do
-            echo "Verifying $apk"
+            echo "Aligning, signing, and verifying $apk"
+            aligned_apk="${apk}.aligned"
+            signed_apk="${apk}.signed"
+            "$zipalign_bin" -P 16 -f 4 "$apk" "$aligned_apk"
+            "$apksigner_bin" sign \
+              --ks "$keystore_path" \
+              --ks-key-alias "$key_alias" \
+              --ks-pass "pass:$store_pass" \
+              --key-pass "pass:$key_pass" \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out "$signed_apk" \
+              "$aligned_apk"
+            mv -f "$signed_apk" "$apk"
+            rm -f "$aligned_apk" "${apk}.idsig"
+            "$zipalign_bin" -c -P 16 4 "$apk"
             "$apksigner_bin" verify --verbose "$apk"
             badging="$("$aapt2_bin" dump badging "$apk")"
             echo "$badging" | grep -E "^(package:|launchable-activity:|native-code:)"
             echo "$badging" | grep -q "^launchable-activity:"
             echo "$badging" | grep -q "^native-code:"
+            ls -lh "$apk"
           done
+          rm -f "$keystore_path"
       - name: Upload Android APK
         uses: actions/upload-artifact@v7
         with:
