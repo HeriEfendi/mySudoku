@@ -149,7 +149,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          mapfile -d '' assets < <(find release-assets -type f -print0)
+          mapfile -d '' candidates < <(find release-assets -type f \
+            \( -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' \
+               -o -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.apk' \) \
+            -print0)
+          declare -A seen_names=()
+          assets=()
+          for asset in "${candidates[@]}"; do
+            asset_name="${asset##*/}"
+            if [[ -n "${seen_names[$asset_name]:-}" ]]; then
+              echo "Duplicate release asset filename: $asset_name" >&2
+              exit 1
+            fi
+            seen_names["$asset_name"]=1
+            assets+=("$asset")
+          done
           test "${#assets[@]}" -gt 0
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
