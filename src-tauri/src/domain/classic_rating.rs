@@ -211,19 +211,34 @@ impl SolverState {
 }
 
 pub fn rate_classic(grid: &Grid) -> Result<LogicRating, RatingError> {
-    rate_classic_inner(grid, None)
+    rate_classic_inner(grid, None, false)
+}
+
+/// Rates a puzzle already certified to have exactly one solution by the generator.
+/// When logical techniques stall, uniqueness plus the known solution means the
+/// puzzle is solvable; repeating bounded search here only duplicates validation.
+fn rate_classic_known_unique(grid: &Grid) -> Result<LogicRating, RatingError> {
+    rate_classic_inner(grid, None, true)
+}
+
+fn rate_classic_known_unique_cancellable(
+    grid: &Grid,
+    cancellation: &CancellationToken,
+) -> Result<LogicRating, RatingError> {
+    rate_classic_inner(grid, Some(cancellation), true)
 }
 
 pub fn rate_classic_cancellable(
     grid: &Grid,
     cancellation: &CancellationToken,
 ) -> Result<LogicRating, RatingError> {
-    rate_classic_inner(grid, Some(cancellation))
+    rate_classic_inner(grid, Some(cancellation), false)
 }
 
 fn rate_classic_inner(
     grid: &Grid,
     cancellation: Option<&CancellationToken>,
+    known_unique: bool,
 ) -> Result<LogicRating, RatingError> {
     let mut state = SolverState::new(grid)?;
     let mut highest_technique = Technique::NakedSingle;
@@ -237,6 +252,8 @@ fn rate_classic_inner(
         let deduction = next_logical_deduction(&mut state)?;
         let technique = if let Some(technique) = deduction {
             technique
+        } else if known_unique {
+            Technique::BoundedSearch
         } else {
             let mut search_grid = state.grid;
             let mut searched_nodes = 0;
@@ -472,8 +489,8 @@ fn rate_candidate(
     cancellation: Option<&CancellationToken>,
 ) -> Result<LogicRating, RatingError> {
     match cancellation {
-        Some(cancellation) => rate_classic_cancellable(grid, cancellation),
-        None => rate_classic(grid),
+        Some(cancellation) => rate_classic_known_unique_cancellable(grid, cancellation),
+        None => rate_classic_known_unique(grid),
     }
 }
 

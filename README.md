@@ -74,6 +74,14 @@ cargo run --manifest-path src-tauri/Cargo.toml --release --example generator_ben
 
 `MY_SUDOKU_BENCH_MODE` menerima `classic`, `killer`, atau `all`.
 
+CLI simulasi pemain Classic (terminal interaktif; indeks baris/kolom 1–9):
+
+```sh
+cargo run --manifest-path src-tauri/Cargo.toml --release --example sudoku_cli -- play master 42
+```
+
+Perintah di prompt: `set <baris> <kolom> <angka>`, `erase <baris> <kolom>`, `hint`, `check`, `undo`, `redo`, `show`, `quit`.
+
 ## Build platform
 
 Jalankan pada host/toolchain masing-masing platform:

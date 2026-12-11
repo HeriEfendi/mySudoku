@@ -320,3 +320,13 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
 - **Langkah berikutnya:** jalankan test domain Sudoku/rating, lalu ukur waktu generasi tiap level pada build dev dan release sebelum memastikan dampaknya.
 - **Hambatan:** Rust toolchain default tidak dikonfigurasi pada lingkungan ini; belum ada pengukuran benchmark sebelum/sesudah.
 - **File berubah:** `src-tauri/src/domain/sudoku.rs`, `src-tauri/Cargo.toml`, `IMPLEMENTATION_CHECKLIST.md`.
+
+### Serah-terima optimasi rating & CLI pemain (2026-12-11)
+- **Fokus:** kurangi kerja berulang generator yang aman, serta sediakan cara terminal untuk mensimulasikan permainan.
+- **Hasil:** generator kini memakai rating jalur “sudah unik” setelah puzzle dibuktikan unik saat pembuatan/penghapusan clue. Jika teknik logika mentok, rating langsung menetapkan kategori Bounded Search tanpa mengulang pencarian solusi yang sama; rating puzzle umum tetap memakai solver penuh. Ditambahkan `examples/sudoku_cli.rs` untuk generate dan memainkan Classic dari terminal (`set`, `erase`, `hint`, `check`, `undo`, `redo`, `show`, `quit`), dokumentasi di README, dan benchmark yang sudah ada tetap tersedia untuk pengukuran performa.
+- **Verifikasi:** `git diff --check` lulus. Tes/format/build Rust belum berjalan karena `rustup show active-toolchain` melaporkan tidak ada toolchain aktif.
+- **Langkah berikutnya:** pasang/pilih toolchain Rust lalu jalankan `cargo fmt --manifest-path src-tauri/Cargo.toml --check`, `cargo test --manifest-path src-tauri/Cargo.toml`, uji CLI, dan benchmark Classic per level sebelum menyatakan peningkatan waktu.
+- **Hambatan:** toolchain Rust tidak tersedia saat ini; perubahan Rust belum tervalidasi kompilasi dan dampak benchmark belum diukur.
+- **File berubah:** `src-tauri/src/domain/classic_rating.rs`, `src-tauri/examples/sudoku_cli.rs`, `README.md`, `IMPLEMENTATION_CHECKLIST.md`.
+
+- **Simulasi & audit fitur (`2026-12-11`):** `npm run build` lulus; `npm run lint` lulus; `npm run test:unit -- --run` lulus (23 file, 65 tes); `git diff --check` lulus. Simulasi Rust/CLI belum dapat dijalankan: host tidak mempunyai toolchain terpasang (`rustup toolchain list` kosong), dan pengunduhan toolchain gagal karena DNS jaringan tidak tersedia. Tidak ditemukan kegagalan pada suite frontend. Tes Rust, CLI, dan benchmark generator menjadi tindak lanjut wajib sebelum perubahan Rust dianggap terverifikasi.
