@@ -35,3 +35,8 @@ panic = "abort"
 codegen-units = 1
 lto = "thin"
 strip = true
+
+# Generator dan solver berjalan di Rust bahkan saat `tauri dev`; optimalkan crate
+# aplikasi agar pencarian puzzle sulit tidak tertahan oleh kode debug yang lambat.
+[profile.dev.package.my-sudoku]
+opt-level = 2

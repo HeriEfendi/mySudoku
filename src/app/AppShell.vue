@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+const isHome = computed(() => route.path === '/')
+
 withDefaults(
   defineProps<{
     subtitle?: string
@@ -24,24 +30,13 @@ withDefaults(
         </div>
       </div>
 
-      <div class="shell-right">
-        <nav class="shell-nav" aria-label="Navigasi utama">
-          <RouterLink to="/" class="nav-link" active-class="is-active">Beranda</RouterLink>
-          <RouterLink to="/classic" class="nav-link" active-class="is-active">Classic</RouterLink>
-          <RouterLink to="/daily" class="nav-link" active-class="is-active">Daily</RouterLink>
-          <RouterLink to="/timed" class="nav-link" active-class="is-active">Waktu</RouterLink>
-          <RouterLink to="/killer" class="nav-link" active-class="is-active">Killer</RouterLink>
-          <RouterLink to="/collections" class="nav-link" active-class="is-active">Koleksi</RouterLink>
-          <RouterLink to="/cities" class="nav-link" active-class="is-active">Kota</RouterLink>
-          <RouterLink to="/tournament" class="nav-link" active-class="is-active">Turnamen</RouterLink>
-          <RouterLink to="/stats" class="nav-link" active-class="is-active">Statistik</RouterLink>
-          <RouterLink to="/settings" class="nav-link" active-class="is-active">Pengaturan</RouterLink>
-        </nav>
-
-        <div class="shell-actions">
-          <span class="offline-badge"><span aria-hidden="true"></span> Lokal</span>
-        </div>
-      </div>
+      <RouterLink
+        :to="isHome ? '/settings' : '/'"
+        class="settings-link"
+        active-class="is-active"
+      >
+        {{ isHome ? 'Pengaturan' : 'Home' }}
+      </RouterLink>
     </header>
 
     <main class="shell-content">
@@ -77,25 +72,10 @@ withDefaults(
   border-bottom: 1px solid var(--color-line);
 }
 
-.shell-brand,
-.shell-right,
-.shell-actions,
-.shell-nav {
+.shell-brand {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-}
-
-.shell-right {
-  flex: 1;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.7rem 1rem;
-}
-
-.shell-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .brand-mark {
@@ -124,14 +104,14 @@ withDefaults(
   letter-spacing: 0.12em;
 }
 
-.nav-link {
+.settings-link {
   display: inline-flex;
   min-height: 2.25rem;
   align-items: center;
   padding: 0.35rem 0.65rem;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: transparent;
+  background: var(--color-surface-muted);
   color: var(--color-ink);
   font-size: 0.8rem;
   font-weight: 650;
@@ -140,32 +120,10 @@ withDefaults(
   transition: background 150ms ease, color 150ms ease;
 }
 
-.nav-link:hover {
-  background: var(--color-surface-muted);
-}
-
-.nav-link.is-active {
-  border-color: transparent;
+.settings-link:hover,
+.settings-link.is-active {
   background: var(--color-accent-soft);
   color: var(--color-accent);
-}
-
-.offline-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--color-line);
-  border-radius: 99px;
-  color: var(--color-ink-muted);
-  font-size: 0.76rem;
-}
-
-.offline-badge span {
-  width: 0.45rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--color-accent);
 }
 
 .shell-footer {
@@ -181,30 +139,6 @@ withDefaults(
 @media (max-width: 760px) {
   .shell-header {
     gap: 0.75rem;
-  }
-
-  .shell-right {
-    width: 100%;
-    flex-wrap: nowrap;
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 0.55rem;
-  }
-
-  .shell-nav {
-    width: calc(100% + 0.75rem);
-    margin-right: -0.75rem;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-    padding: 0.1rem 0.75rem 0.3rem 0;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .shell-nav::-webkit-scrollbar { display: none; }
-
-  .shell-actions {
-    justify-content: flex-end;
   }
 
   .shell-footer {
@@ -226,11 +160,7 @@ withDefaults(
     font-size: 0.98rem;
   }
 
-  .shell-nav {
-    gap: 0.15rem;
-  }
-
-  .nav-link {
+  .settings-link {
     min-height: 2.15rem;
     padding: 0.3rem 0.55rem;
     font-size: 0.76rem;

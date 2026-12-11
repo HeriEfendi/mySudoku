@@ -304,3 +304,19 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
 - **File yang berubah pada sesi terakhir:** `.github/workflows/release.yml`, `src-tauri/Cargo.toml`, `README.md`, `IMPLEMENTATION_CHECKLIST.md`.
 
 **Instruksi untuk AI berikutnya:** Baca [PRD.md](./PRD.md) dan checklist ini, periksa repository serta perubahan yang sudah ada, lanjutkan dari item belum selesai yang paling awal pada tahap aktif, jalankan verifikasi yang sesuai, lalu perbarui checklist dan serah-terima konteks. Jangan mengubah persyaratan PRD secara diam-diam.
+
+### Serah-terima sesi UI header (2026-12-11)
+- **Fokus:** penyederhanaan header aplikasi sesuai arahan pengguna.
+- **Hasil:** navigasi global mode dihapus karena seluruh mode sudah tersedia di Beranda; label status “Lokal” dihapus; tautan Pengaturan dipindah ke kanan sejajar dengan identitas/judul aplikasi. Navigasi dalam halaman Beranda tidak diubah.
+- **Verifikasi:** belum dijalankan pada saat catatan dibuat.
+- **Langkah berikutnya:** jalankan build frontend dan lakukan smoke test visual desktop/mobile.
+- **Hambatan:** tidak ada.
+- **File berubah:** `src/app/AppShell.vue`, `IMPLEMENTATION_CHECKLIST.md`.
+
+### Serah-terima optimasi generator Classic (2026-12-11)
+- **Fokus:** mengurangi waktu tunggu pembentukan puzzle, khususnya level Master/tinggi.
+- **Hasil:** kandidat sel solver kini dihitung dari row/column/box occupancy masks yang dibangun sekali per node pencarian, bukan menelusuri peer iterator untuk setiap sel kosong. Profil dev mengoptimalkan crate `my-sudoku` pada [Cargo.toml](./src-tauri/Cargo.toml), karena generator tetap berjalan di Rust dalam `tauri dev`.
+- **Verifikasi:** `cargo test --manifest-path src-tauri/Cargo.toml domain::classic_rating` tidak dapat dijalankan: rustup melaporkan tidak ada toolchain default. `git diff --check` perlu diverifikasi ulang setelah toolchain tersedia.
+- **Langkah berikutnya:** jalankan test domain Sudoku/rating, lalu ukur waktu generasi tiap level pada build dev dan release sebelum memastikan dampaknya.
+- **Hambatan:** Rust toolchain default tidak dikonfigurasi pada lingkungan ini; belum ada pengukuran benchmark sebelum/sesudah.
+- **File berubah:** `src-tauri/src/domain/sudoku.rs`, `src-tauri/Cargo.toml`, `IMPLEMENTATION_CHECKLIST.md`.

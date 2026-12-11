@@ -78,7 +78,8 @@ function resumeClassic() {
   void router.push('/classic')
 }
 
-function startClassicFlow() {
+function startClassicFlow(difficulty: ClassicDifficulty) {
+  selectedDifficulty.value = difficulty
   if (activeClassic.value && !activeClassic.value.completed) {
     showReplaceConfirm.value = true
     return
@@ -165,17 +166,15 @@ onMounted(() => {
         <div>
           <p class="section-kicker">MULAI BERMAIN</p>
           <h3>Pilih tantanganmu</h3>
-          <p>Mulai dari Classic, lalu coba mode lainnya kapan saja.</p>
+          <p>Pilih tingkat kesulitan untuk langsung bermain.</p>
         </div>
-        <button type="button" class="primary-button" @click="startClassicFlow">
-          Mulai Classic <span aria-hidden="true">→</span>
-        </button>
       </div>
 
       <DifficultyPicker
         v-model="selectedDifficulty"
         :options="CLASSIC_DIFFICULTY_OPTIONS"
         aria-label="Pilih tingkat kesulitan Classic"
+        @update:model-value="startClassicFlow"
       />
     </section>
 

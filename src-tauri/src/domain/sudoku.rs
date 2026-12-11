@@ -270,6 +270,24 @@ fn fill_randomly(
 }
 
 fn best_empty_cell(grid: &Grid) -> Option<(usize, u16)> {
+    // Susun occupancy mask sekali per node pencarian. Menghitung peer iterator
+    // untuk setiap sel kosong berulang kali mahal pada solver rekursif.
+    let mut row_masks = [0_u16; 9];
+    let mut column_masks = [0_u16; 9];
+    let mut box_masks = [0_u16; 9];
+    for (index, &digit) in grid.0.iter().enumerate() {
+        if digit == 0 {
+            continue;
+        }
+        let bit = 1 << digit;
+        let row = index / 9;
+        let column = index % 9;
+        let box_index = (row / 3) * 3 + column / 3;
+        row_masks[row] |= bit;
+        column_masks[column] |= bit;
+        box_masks[box_index] |= bit;
+    }
+
     let mut best: Option<(usize, u16, u32)> = None;
 
     for index in 0..CELL_COUNT {
@@ -277,7 +295,11 @@ fn best_empty_cell(grid: &Grid) -> Option<(usize, u16)> {
             continue;
         }
 
-        let candidates = ALL_DIGITS & !used_digits(grid, index);
+        let row = index / 9;
+        let column = index % 9;
+        let box_index = (row / 3) * 3 + column / 3;
+        let candidates = ALL_DIGITS
+            & !(row_masks[row] | column_masks[column] | box_masks[box_index]);
         let count = candidates.count_ones();
         if best.is_none_or(|(_, _, best_count)| count < best_count) {
             best = Some((index, candidates, count));
