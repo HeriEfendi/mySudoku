@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { isTauri } from '@tauri-apps/api/core'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toAppIpcError } from '../../../shared/api/ipcError'
+import type { ActiveGameSnapshot } from '../api/ActiveGameSnapshot'
+import { loadActiveGame } from '../api/gameStorage'
 import ActionToolbar from '../../../shared/ui/ActionToolbar.vue'
 import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
 import GameResultDialog from '../../../shared/ui/GameResultDialog.vue'
@@ -36,9 +39,15 @@ const restoreToast = ref('')
 const pendingDifficulty = ref<ClassicDifficulty | null>(null)
 const pendingRestartMode = ref<string | null>(null)
 const pendingSeed = ref<string | undefined>()
+const savedUnfinishedSnapshot = ref<ActiveGameSnapshot | null>(null)
 const countdownSeconds = ref<number | null>(null)
 let countdownHandle: ReturnType<typeof setInterval> | null = null
 let restoreToastHandle: ReturnType<typeof setTimeout> | null = null
+
+const savedFilledCount = computed(() =>
+  savedUnfinishedSnapshot.value ? savedUnfinishedSnapshot.value.entries.filter((value) => value !== 0).length : 0,
+)
+const hasPendingUnfinished = computed(() => game.isUnfinishedGame.value || savedUnfinishedSnapshot.value !== null)
 
 const difficultyLabel = computed(() =>
   classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
@@ -98,13 +107,14 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
     else confirmNewGame()
     return
   }
-  if (game.isUnfinishedGame.value) {
+  if (hasPendingUnfinished.value) {
     pendingDifficulty.value = difficulty
     pendingSeed.value = requestedSeed
     showRestartConfirm.value = true
     return
   }
   resultDismissed.value = false
+  savedUnfinishedSnapshot.value = null
   void game.startNewGame(difficulty, requestedSeed, contentId, currentContentItemId(), currentContentLevel())
 }
 
@@ -120,7 +130,7 @@ function currentContentLevel(): number | undefined {
   return (typeof route.query.contentLevel === 'string' ? Number(route.query.contentLevel) : undefined) ?? game.activeSnapshot.value?.contentLevel ?? (currentContentItemId() ? Number(currentContentItemId()) : undefined)
 }
 
-function confirmNewGame() {
+async function confirmNewGame() {
   if (pendingRestartMode.value) {
     const mode = pendingRestartMode.value
     pendingRestartMode.value = null
@@ -129,11 +139,20 @@ function confirmNewGame() {
     return
   }
   resultDismissed.value = false
+  savedUnfinishedSnapshot.value = null
   const target = pendingDifficulty.value ?? game.selectedDifficulty.value
   showRestartConfirm.value = false
   pendingDifficulty.value = null
+  await router.replace({ path: '/classic' })
   void game.startNewGame(target, pendingSeed.value, currentContentId(), currentContentItemId(), currentContentLevel())
   pendingSeed.value = undefined
+}
+
+async function resumeSavedClassic() {
+  if (!savedUnfinishedSnapshot.value || game.isGenerating.value) return
+  savedUnfinishedSnapshot.value = null
+  await router.replace({ path: '/classic' })
+  await game.restoreActiveGame('classic')
 }
 
 function cancelNewGame() {
@@ -222,6 +241,27 @@ function handleKeydown(event: KeyboardEvent) {
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
   const mode = typeof route.query.mode === 'string' ? route.query.mode : 'classic'
+  const isSetupMode = route.query.setup === '1' && mode === 'classic' && route.query.start !== '1'
+
+  if (isSetupMode) {
+    if (isTauri()) {
+      try {
+        const saved = await loadActiveGame('classic')
+        if (saved && !saved.completed) {
+          savedUnfinishedSnapshot.value = saved
+          game.selectedDifficulty.value = saved.difficulty as ClassicDifficulty
+        }
+      } catch (cause) {
+        const appError = toAppIpcError(cause, 'Progres lokal gagal dipulihkan.')
+        game.errorMessage.value = appError.message
+        game.needsStorageReset.value =
+          appError.code === 'STORAGE_CORRUPT_DATA' ||
+          appError.code === 'STORAGE_UNSUPPORTED_SCHEMA'
+      }
+    }
+    return
+  }
+
   await game.restoreActiveGame(mode)
   if (mode === 'timed' && game.activeSnapshot.value) {
     countdownSeconds.value = game.activeSnapshot.value.remainingSeconds
@@ -338,7 +378,7 @@ onBeforeUnmount(() => {
           {{ difficultyLabel }}
         </strong>
       </div>
-      <div class="meta-stats">
+      <div v-if="game.hasActiveGame.value" class="meta-stats">
         <GameTimer
           :seconds="game.elapsedSeconds.value"
           :paused="game.isPausedByLifecycle.value"
@@ -394,8 +434,8 @@ onBeforeUnmount(() => {
       </button>
     </section>
 
-    <section class="play-layout">
-      <div class="board-column">
+    <section class="play-layout" :class="{ 'is-setup': !game.hasActiveGame.value }">
+      <div v-if="game.hasActiveGame.value" class="board-column">
         <SudokuBoard
           :grid="game.entries.value"
           :initial-grid="game.initialGrid.value"
@@ -437,6 +477,23 @@ onBeforeUnmount(() => {
         :class="{ 'is-hidden-portrait': game.hasActiveGame.value && !game.completed.value }"
         aria-label="Pengaturan permainan Classic"
       >
+        <div v-if="!game.hasActiveGame.value && savedUnfinishedSnapshot" class="panel-card resume-card">
+          <p class="eyebrow">PERMAINAN AKTIF</p>
+          <h2>Classic · {{ classicDifficultyLabel(savedUnfinishedSnapshot.difficulty) }}</h2>
+          <p class="panel-hint">
+            {{ savedFilledCount }}/81 sel terisi · Waktu <strong>{{ formatDuration(savedUnfinishedSnapshot.elapsedSeconds) }}</strong>
+            · Petunjuk {{ savedUnfinishedSnapshot.hintsUsed }}
+          </p>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="game.isGenerating.value"
+            @click="resumeSavedClassic"
+          >
+            Lanjutkan permainan
+          </button>
+        </div>
+
         <div v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
           <h2>Permainan Baru</h2>
           <p class="panel-hint">
@@ -750,6 +807,15 @@ onBeforeUnmount(() => {
   gap: 1.25rem;
 }
 
+.play-layout.is-setup {
+  grid-template-columns: minmax(0, 34rem);
+}
+
+.resume-card {
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
+  background: color-mix(in srgb, var(--color-surface) 78%, var(--color-accent-soft));
+}
+
 .board-column {
   display: flex;
   min-width: 0;
@@ -871,6 +937,7 @@ onBeforeUnmount(() => {
     display: flex;
     flex: 1;
     flex-direction: column;
+    align-items: stretch;
     width: 100%;
     min-height: 0;
     align-self: stretch;

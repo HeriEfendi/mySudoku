@@ -4,16 +4,10 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { formatDuration } from '../../../shared/timer/formatDuration'
-import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
-import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import type { ActiveGameSnapshot } from '../../classic/api/ActiveGameSnapshot'
 import type { GameModeStatDto } from '../../stats/api/GameModeStatDto'
-import {
-  CLASSIC_DIFFICULTY_OPTIONS,
-  classicDifficultyLabel,
-  type ClassicDifficulty,
-} from '../../classic/api/classicGenerator'
+import { classicDifficultyLabel } from '../../classic/api/classicGenerator'
 import {
   deleteActiveGame,
   loadActiveGame,
@@ -23,10 +17,8 @@ import {
 const router = useRouter()
 const activeClassic = ref<ActiveGameSnapshot | null>(null)
 const stats = ref<GameModeStatDto[]>([])
-const selectedDifficulty = ref<ClassicDifficulty>('easy')
 const errorMessage = ref('')
 const needsStorageReset = ref(false)
-const showReplaceConfirm = ref(false)
 
 const filledCount = computed(() => {
   if (!activeClassic.value) return 0
@@ -78,29 +70,8 @@ function resumeClassic() {
   void router.push('/classic')
 }
 
-function startClassicFlow(difficulty: ClassicDifficulty) {
-  selectedDifficulty.value = difficulty
-  if (activeClassic.value && !activeClassic.value.completed) {
-    showReplaceConfirm.value = true
-    return
-  }
-  void confirmStartClassic()
-}
-
-async function confirmStartClassic() {
-  showReplaceConfirm.value = false
-  if (isTauri() && activeClassic.value) {
-    try {
-      await deleteActiveGame('classic')
-    } catch (error) {
-      errorMessage.value = toAppIpcError(error, 'Gagal menghapus sesi lama.').message
-      return
-    }
-  }
-  void router.push({
-    path: '/classic',
-    query: { difficulty: selectedDifficulty.value, start: '1' },
-  })
+function openClassicSetup() {
+  void router.push({ path: '/classic', query: { setup: '1' } })
 }
 
 onMounted(() => {
@@ -123,6 +94,11 @@ onMounted(() => {
         <p class="eyebrow">RUANG SUDOKU PRIBADIMU</p>
         <h2>Rileks sejenak.<br />Asah pikiran.</h2>
         <p class="hero-description">Pilih puzzle, temukan ritmemu, dan nikmati setiap langkah.</p>
+        <div class="hero-actions">
+          <button type="button" class="primary-button" @click="openClassicSetup">
+            Mulai bermain Classic
+          </button>
+        </div>
         <div class="hero-meta">
           <span aria-hidden="true">●</span> Offline, tanpa akun, progres tersimpan
         </div>
@@ -159,23 +135,6 @@ onMounted(() => {
           Lanjutkan permainan
         </button>
       </div>
-    </section>
-
-    <section class="start-card" aria-label="Mulai Classic baru">
-      <div class="section-head">
-        <div>
-          <p class="section-kicker">MULAI BERMAIN</p>
-          <h3>Pilih tantanganmu</h3>
-          <p>Pilih tingkat kesulitan untuk langsung bermain.</p>
-        </div>
-      </div>
-
-      <DifficultyPicker
-        v-model="selectedDifficulty"
-        :options="CLASSIC_DIFFICULTY_OPTIONS"
-        aria-label="Pilih tingkat kesulitan Classic"
-        @update:model-value="startClassicFlow"
-      />
     </section>
 
     <section class="grid-two">
@@ -225,16 +184,6 @@ onMounted(() => {
       </div>
     </section>
 
-    <ConfirmDialog
-      :open="showReplaceConfirm"
-      title="Ganti permainan Classic?"
-      message="Anda masih memiliki permainan Classic yang belum selesai. Memulai permainan baru akan menggantikan progres sebelumnya."
-      confirm-label="Mulai baru"
-      cancel-label="Batal"
-      :danger="true"
-      @confirm="confirmStartClassic"
-      @cancel="showReplaceConfirm = false"
-    />
   </div>
 </template>
 
@@ -292,11 +241,15 @@ onMounted(() => {
   line-height: 1.6;
 }
 
+.hero-actions {
+  margin-top: 1.15rem;
+}
+
 .hero-meta {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  margin-top: 1rem;
+  margin-top: 0.9rem;
   color: var(--color-ink-muted);
   font-size: 0.78rem;
 }

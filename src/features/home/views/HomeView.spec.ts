@@ -91,6 +91,15 @@ describe('HomeView', () => {
     expect(wrapper.get('.resume-box').text()).toContain('Sedang')
     expect(wrapper.get('.resume-box').text()).toContain('01:15')
     expect(wrapper.get('.stats-list').text()).toContain('01:35')
+    expect(wrapper.find('[aria-label="Pilih tingkat kesulitan Classic"]').exists()).toBe(false)
+  })
+
+  it('opens Classic difficulty selection route from the compact start button', async () => {
+    const { wrapper, router } = await mountHome()
+    await wrapper.get('.hero-actions .primary-button').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/classic')
+    expect(router.currentRoute.value.query.setup).toBe('1')
   })
 
   it('shows recovery action when stored Classic snapshot is corrupt', async () => {

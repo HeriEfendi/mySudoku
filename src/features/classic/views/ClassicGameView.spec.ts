@@ -393,4 +393,46 @@ describe('ClassicGameView', () => {
       results: [expect.objectContaining({ solved: false, score: 0 }), null, null],
     }))
   })
+
+  it('shows Classic difficulty picker before opening the board when entered via setup=1', async () => {
+    vi.mocked(loadActiveGame).mockResolvedValue({
+      schemaVersion: 3,
+      mode: 'classic',
+      puzzleId: '9999',
+      seed: '101',
+      generatorVersion: 4,
+      fingerprint: '9999',
+      contentId: null,
+      contentItemId: null,
+      contentLevel: null,
+      difficulty: 'medium',
+      difficultyRating: 80,
+      highestTechnique: 'locked_candidate',
+      dailyDate: null,
+      timeLimitSeconds: null,
+      remainingSeconds: null,
+      timedOut: false,
+      killerCages: [],
+      puzzle: [...PUZZLE],
+      solution: [...SOLUTION],
+      entries: [...PUZZLE],
+      notes: Array.from({ length: 81 }, () => []),
+      elapsedSeconds: 45,
+      hintsUsed: 0,
+      mistakes: 0,
+      completed: false,
+      abandoned: false,
+      undoStack: [],
+      redoStack: [],
+    })
+
+    const wrapper = await mountClassicView({ setup: '1' })
+    expect(wrapper.find('.sudoku-board').exists()).toBe(false)
+    expect(wrapper.get('.resume-card').text()).toContain('Classic · Sedang')
+    expect(wrapper.find('[aria-label="Tingkat kesulitan Classic"]').exists()).toBe(true)
+
+    await wrapper.get('.resume-card .primary-button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.sudoku-board').exists()).toBe(true)
+  })
 })
