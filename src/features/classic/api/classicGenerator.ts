@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core'
 import { AppIpcError, invokeCommand } from '../../../shared/api/ipcError'
 import type { DifficultyOption } from '../../../shared/ui/DifficultyPicker.vue'
 import type { BoardEvaluationDto } from './BoardEvaluationDto'
@@ -153,6 +154,26 @@ export async function createRandomSeed(): Promise<string> {
     throw new AppIpcError('INTERNAL', 'Sumber acak perangkat menghasilkan seed yang tidak valid.')
   }
   return seed
+}
+
+export async function warmPuzzleCaches(todayIso: string): Promise<void> {
+  if (!isTauri()) return
+  await invokeCommand<void>(
+    'warm_puzzle_caches',
+    { todayIso },
+    'Pra-pemuatan puzzle gagal dijalankan.',
+  )
+}
+
+export async function warmSeededClassicPuzzles(
+  targets: Array<{ difficulty: ClassicDifficulty; seed: string }>,
+): Promise<void> {
+  if (!isTauri() || targets.length === 0) return
+  await invokeCommand<void>(
+    'warm_seeded_classic_puzzles',
+    { targets },
+    'Pra-pemuatan puzzle terjadwal gagal dijalankan.',
+  )
 }
 
 export async function generateClassicUniquePuzzle(

@@ -8,7 +8,7 @@ import type { ActiveGameSnapshot } from '../../classic/api/ActiveGameSnapshot'
 import { cancelGeneration, classicDifficultyLabel } from '../../classic/api/classicGenerator'
 import type { KillerCageDto } from '../api/KillerCageDto'
 import { findKillerConflicts } from '../domain/killerConflicts'
-import { generateKillerRatedPuzzle, type KillerDifficulty } from '../api/killerGenerator'
+import { startKillerGame, type KillerDifficulty } from '../api/killerGenerator'
 import { SNAPSHOT_SCHEMA_VERSION, loadActiveGame, saveActiveGame } from '../../classic/api/gameStorage'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
@@ -79,9 +79,7 @@ async function createGame() {
   const requestId = crypto.randomUUID()
   generationRequestId = requestId
   try {
-    const bytes = crypto.getRandomValues(new Uint32Array(2))
-    const seed = ((BigInt(bytes[0]!) << 32n) | BigInt(bytes[1]!)).toString()
-    const generated = await generateKillerRatedPuzzle(seed, difficulty.value, 200, requestId)
+    const generated = await startKillerGame(difficulty.value, 200, requestId)
     const snapshot: ActiveGameSnapshot = {
       schemaVersion: SNAPSHOT_SCHEMA_VERSION,
       mode: 'killer',

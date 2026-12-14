@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { CARD_COLLECTION_ID, CARD_COLLECTION_PACKAGE_VERSION, CARD_COLLECTION_LEVELS, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress, validateCardCollectionPackage } from '../api/cardCollection'
+import { warmSeededClassicPuzzles } from '../../classic/api/classicGenerator'
 import { loadContentProgress, saveContentProgress } from '../api/contentProgress'
 
 const router = useRouter()
@@ -22,6 +23,11 @@ onMounted(async () => {
   try {
     const stored = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
     progress.value = { completedLevels: stored.completedLevels.filter((id) => CARD_COLLECTION_LEVELS.some((level) => level.id === id)) }
+    const nextTargets = CARD_COLLECTION_LEVELS
+      .filter((level) => !progress.value.completedLevels.includes(level.id))
+      .slice(0, 2)
+      .map((level) => ({ difficulty: level.difficulty, seed: String(level.seed) }))
+    void warmSeededClassicPuzzles(nextTargets).catch(() => undefined)
   } catch (cause) { error.value = toAppIpcError(cause, 'Progres koleksi gagal dimuat.').message }
 })
 

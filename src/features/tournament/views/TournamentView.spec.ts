@@ -10,6 +10,10 @@ import { createTournamentProgress, recordTournamentRound, type TournamentProgres
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn<typeof isTauri>() }))
 vi.mock('../../collections/api/contentProgress', () => ({ loadContentProgress: vi.fn<typeof loadContentProgress>(), saveContentProgress: vi.fn<typeof saveContentProgress>() }))
 vi.mock('../../classic/api/gameStorage', () => ({ loadActiveGame: vi.fn<typeof loadActiveGame>() }))
+vi.mock('../../classic/api/classicGenerator', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../classic/api/classicGenerator')>()
+  return { ...actual, warmSeededClassicPuzzles: vi.fn<typeof actual.warmSeededClassicPuzzles>().mockResolvedValue(undefined) }
+})
 
 async function mountView() {
   const router = createRouter({ history: createMemoryHistory(), routes: [

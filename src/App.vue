@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 import AppShell from './app/AppShell.vue'
 import { initializeTheme } from './shared/theme/themePreference'
 import { isTauri } from '@tauri-apps/api/core'
+import { warmPuzzleCaches } from './features/classic/api/classicGenerator'
+import { localIsoDate } from './features/daily/api/dailyChallenge'
 import { initializeCityCampaign } from './features/cityAdventure/api/cityCampaignStorage'
 
 const route = useRoute()
@@ -24,7 +26,10 @@ const pageSubtitle = computed(() => {
 
 onMounted(() => {
   void initializeTheme()
-  if (isTauri()) void initializeCityCampaign().catch(() => undefined)
+  if (isTauri()) {
+    void initializeCityCampaign().catch(() => undefined)
+    void warmPuzzleCaches(localIsoDate()).catch(() => undefined)
+  }
 })
 </script>
 

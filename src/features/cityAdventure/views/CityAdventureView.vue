@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { warmSeededClassicPuzzles } from '../../classic/api/classicGenerator'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { saveContentProgress } from '../../collections/api/contentProgress'
@@ -72,6 +73,22 @@ function playLevel(level: number) {
 }
 
 onMounted(initialize)
+
+watch(
+  [selectedCity, nextLevel, progress],
+  ([city, level, campaign]) => {
+    if (!city || !campaign || level > 50) return
+    const targets = [level, level + 1]
+      .filter((lvl) => lvl <= 50)
+      .flatMap((lvl) => {
+        const puzzleId = campaign.assignment.levelOrderByCity[city.id]?.[lvl - 1]
+        if (!puzzleId) return []
+        return [{ difficulty: cityLevelDifficulty(lvl), seed: cityLevelSeed(campaign.assignment.seed, city.id, puzzleId) }]
+      })
+    void warmSeededClassicPuzzles(targets).catch(() => undefined)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

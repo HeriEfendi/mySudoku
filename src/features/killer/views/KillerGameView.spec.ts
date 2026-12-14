@@ -14,7 +14,7 @@ import {
   saveActiveGame,
 } from '../../classic/api/gameStorage'
 import { recordGameResult } from '../../timed/api/timedChallenge'
-import { generateKillerRatedPuzzle } from '../api/killerGenerator'
+import { startKillerGame } from '../api/killerGenerator'
 import KillerGameView from './KillerGameView.vue'
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -41,9 +41,13 @@ vi.mock('../../classic/api/gameStorage', async (importOriginal) => {
 vi.mock('../../timed/api/timedChallenge', () => ({
   recordGameResult: vi.fn<typeof recordGameResult>(),
 }))
-vi.mock('../api/killerGenerator', () => ({
-  generateKillerRatedPuzzle: vi.fn<typeof generateKillerRatedPuzzle>(),
-}))
+vi.mock('../api/killerGenerator', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/killerGenerator')>()
+  return {
+    ...actual,
+    startKillerGame: vi.fn<typeof startKillerGame>(),
+  }
+})
 
 const SOLUTION = Array.from(
   '534678912672195348198342567859761423426853791713924856961537284287419635345286179',
@@ -84,12 +88,12 @@ describe('KillerGameView', () => {
     vi.mocked(recordGameResult).mockResolvedValue()
     vi.mocked(cancelGeneration).mockResolvedValue(true)
 
-    vi.mocked(generateKillerRatedPuzzle).mockResolvedValue({
+    vi.mocked(startKillerGame).mockResolvedValue({
       puzzle: [...PUZZLE],
       solution: [...SOLUTION],
       cages: CAGES,
       seed: '555',
-      generatorVersion: 3,
+      generatorVersion: 4,
       fingerprint: '777',
       difficulty: 'easy',
       difficultyRating: 100,
@@ -119,7 +123,7 @@ describe('KillerGameView', () => {
       new AppIpcError('STORAGE_CORRUPT_DATA', 'Snapshot Killer rusak.', { retryable: false }),
     )
     const wrapper = await mountKillerView()
-    expect(generateKillerRatedPuzzle).not.toHaveBeenCalled()
+    expect(startKillerGame).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toContain('Snapshot Killer rusak.')
     await wrapper.get('.banner-action').trigger('click')
     await flushPromises()
@@ -129,7 +133,7 @@ describe('KillerGameView', () => {
   it('shows Killer difficulty selection before generating a new board', async () => {
     const wrapper = await mountKillerView()
 
-    expect(generateKillerRatedPuzzle).not.toHaveBeenCalled()
+    expect(startKillerGame).not.toHaveBeenCalled()
     expect(wrapper.find('.sudoku-board').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Pilih tingkat Killer"]').exists()).toBe(true)
 
@@ -138,7 +142,7 @@ describe('KillerGameView', () => {
     await wrapper.get('.panel-card .primary-button').trigger('click')
     await flushPromises()
 
-    expect(generateKillerRatedPuzzle).toHaveBeenCalledWith(expect.any(String), 'medium', 200, expect.any(String))
+    expect(startKillerGame).toHaveBeenCalledWith('medium', 200, expect.any(String))
     expect(wrapper.find('.sudoku-board').exists()).toBe(true)
   })
 

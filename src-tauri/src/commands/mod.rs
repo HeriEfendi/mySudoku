@@ -8,6 +8,7 @@ pub mod daily;
 pub mod error;
 pub mod killer;
 pub mod storage;
+pub mod warmer;
 
 use error::IpcErrorDto;
 

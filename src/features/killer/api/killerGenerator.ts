@@ -70,6 +70,43 @@ export async function generateKillerUniquePuzzle(seed: string): Promise<Generate
   return validateKillerPuzzle(generated)
 }
 
+function validateRatedKillerPayload(
+  generated: RatedKillerPuzzleDto,
+  difficulty: KillerDifficulty,
+): RatedKillerPuzzleDto {
+  if (
+    generated.difficulty !== difficulty ||
+    !Number.isInteger(generated.difficultyRating) ||
+    !Number.isInteger(generated.ratingSteps) ||
+    !Number.isInteger(generated.attempts) ||
+    typeof generated.highestTechnique !== 'string'
+  ) {
+    throw new AppIpcError('INTERNAL', 'Generator Killer mengembalikan rating yang tidak valid.')
+  }
+
+  return validateKillerPuzzle(generated)
+}
+
+export async function startKillerGame(
+  difficulty: KillerDifficulty,
+  maxAttempts: number,
+  requestId: string,
+  seed?: string,
+): Promise<RatedKillerPuzzleDto> {
+  const generated = await invokeCommand<RatedKillerPuzzleDto>(
+    'start_killer_game',
+    {
+      difficulty,
+      maxAttempts,
+      requestId,
+      seed: seed ?? null,
+    },
+    'Generator gagal membuat puzzle Killer.',
+  )
+
+  return validateRatedKillerPayload(generated, difficulty)
+}
+
 export async function generateKillerRatedPuzzle(
   seed: string,
   difficulty: KillerDifficulty,
@@ -87,15 +124,5 @@ export async function generateKillerRatedPuzzle(
     'Generator gagal membuat puzzle Killer.',
   )
 
-  if (
-    generated.difficulty !== difficulty ||
-    !Number.isInteger(generated.difficultyRating) ||
-    !Number.isInteger(generated.ratingSteps) ||
-    !Number.isInteger(generated.attempts) ||
-    typeof generated.highestTechnique !== 'string'
-  ) {
-    throw new AppIpcError('INTERNAL', 'Generator Killer mengembalikan rating yang tidak valid.')
-  }
-
-  return validateKillerPuzzle(generated)
+  return validateRatedKillerPayload(generated, difficulty)
 }

@@ -23,8 +23,4 @@ tidak dipakai sebagai pengganti rating.
 | Swordfish | 140 | Ahli |
 | Pencarian terbatas | 200 | Ahli |
 
-Generator berating v3 mempertahankan solusi dan kandang, serta menambah atau
-menghapus petunjuk dengan pemeriksaan keunikan sampai rating yang diminta
-tercapai. Batas percobaan yang habis menghasilkan error eksplisit. Seed kandidat
-akhir dan fingerprint dapat dipakai untuk mereproduksi serta mengidentifikasi
-puzzle.
+Generator berating v4 mempartisi kandang berukuran 2–4 sel (menggabungkan kandang 1-sel yatim jika memungkinkan), mempertahankan solusi dan kandang, serta menambah atau menghapus petunjuk dengan pemeriksaan keunikan sampai rating yang diminta tercapai (dan menjaga minimal clue awal pada tingkat Sedang selama rating tetap Sedang). Batas percobaan yang habis menghasilkan error eksplisit. Seed kandidat akhir dan fingerprint dapat dipakai untuk mereproduksi serta mengidentifikasi puzzle.

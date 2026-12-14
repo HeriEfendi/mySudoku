@@ -16,6 +16,7 @@ pub fn run() {
                 )?;
             }
             app.manage(commands::GenerationRegistry::default());
+            app.manage(commands::warmer::PuzzleWarmCoordinator::default());
             let app_data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data_dir)?;
             app.manage(storage::GameStore::open(
@@ -34,6 +35,9 @@ pub fn run() {
             commands::daily::load_daily_summary,
             commands::killer::generate_killer_unique_puzzle,
             commands::killer::generate_killer_rated_puzzle,
+            commands::killer::start_killer_game,
+            commands::warmer::warm_puzzle_caches,
+            commands::warmer::warm_seeded_classic_puzzles,
             commands::cancel_generation,
             commands::storage::save_active_game,
             commands::storage::load_active_game,

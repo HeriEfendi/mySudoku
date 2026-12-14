@@ -1,18 +1,20 @@
 use std::collections::HashSet;
 
-use serde::Serialize;
-use tauri::State;
-
 use crate::commands::GenerationRegistry;
 use crate::commands::error::IpcErrorDto;
+use crate::commands::warmer::{
+    PuzzleWarmCoordinator, WarmJob, classic_random_cache_key, classic_seeded_cache_key,
+};
 use crate::domain::cancellation::CancellationToken;
 use crate::domain::classic_game::{evaluate_classic_board as eval_board, select_classic_hint};
 use crate::domain::classic_rating::{
-    ClassicDifficulty, generate_classic_at_difficulty_cancellable,
+    ClassicDifficulty, RATED_CLASSIC_GENERATOR_VERSION, generate_classic_at_difficulty_cancellable,
     generate_classic_at_difficulty_with_exclusions,
 };
 use crate::domain::sudoku::generate_unique;
 use crate::storage::{FINGERPRINT_RETENTION_LIMIT, GameStore};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -33,7 +35,7 @@ pub struct GeneratedPuzzleDto {
     fingerprint: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -55,6 +57,12 @@ pub struct RatedClassicPuzzleDto {
     highest_technique: String,
     rating_steps: u16,
     attempts: u16,
+}
+
+impl RatedClassicPuzzleDto {
+    pub(crate) fn fingerprint_str(&self) -> &str {
+        &self.fingerprint
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -126,14 +134,44 @@ pub async fn generate_classic_rated_puzzle(
     max_attempts: u16,
     request_id: String,
     registry: State<'_, GenerationRegistry>,
+    store: State<'_, GameStore>,
+    warmer: State<'_, PuzzleWarmCoordinator>,
 ) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
+    let _foreground = warmer.begin_foreground();
+    let parsed_seed = seed
+        .parse::<u64>()
+        .map_err(|_| IpcErrorDto::invalid_seed())?;
+    let parsed_difficulty = difficulty
+        .parse::<ClassicDifficulty>()
+        .map_err(|()| IpcErrorDto::invalid_difficulty("Classic"))?;
+    let cache_key = classic_seeded_cache_key(parsed_difficulty.as_str(), parsed_seed);
+    if let Some(payload) = store
+        .peek_pregenerated_puzzle(&cache_key, RATED_CLASSIC_GENERATOR_VERSION)
+        .map_err(IpcErrorDto::from)?
+        && let Ok(dto) = serde_json::from_str::<RatedClassicPuzzleDto>(&payload)
+    {
+        return Ok(dto);
+    }
+
     let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         generate_rated_classic_dto(seed, difficulty, max_attempts, &cancellation)
     })
     .await;
     registry.finish(&request_id).map_err(IpcErrorDto::from)?;
-    result.map_err(|error| IpcErrorDto::internal("generate_classic_rated_puzzle", error))?
+    let dto =
+        result.map_err(|error| IpcErrorDto::internal("generate_classic_rated_puzzle", error))??;
+    if let Ok(payload) = serde_json::to_string(&dto) {
+        let _ = store.push_pregenerated_puzzle(
+            &cache_key,
+            RATED_CLASSIC_GENERATOR_VERSION,
+            &dto.fingerprint,
+            &payload,
+            1,
+        );
+        let _ = store.trim_pregenerated_prefix("classic-seeded:", 40);
+    }
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -144,6 +182,7 @@ pub fn create_random_seed() -> String {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_classic_game(
     difficulty: String,
     max_attempts: u16,
@@ -151,10 +190,50 @@ pub async fn start_classic_game(
     seed: Option<String>,
     registry: State<'_, GenerationRegistry>,
     store: State<'_, GameStore>,
+    warmer: State<'_, PuzzleWarmCoordinator>,
+    app_handle: AppHandle,
 ) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
+    let _foreground = warmer.begin_foreground();
     let parsed_difficulty = difficulty
         .parse::<ClassicDifficulty>()
         .map_err(|()| IpcErrorDto::invalid_difficulty("Classic"))?;
+    let has_explicit_seed = seed.is_some();
+    let excluded = store
+        .recent_fingerprints(
+            "classic",
+            parsed_difficulty.as_str(),
+            FINGERPRINT_RETENTION_LIMIT,
+        )
+        .map_err(IpcErrorDto::from)?;
+
+    if !has_explicit_seed
+        && let Some(payload) = store
+            .pop_pregenerated_puzzle(
+                &classic_random_cache_key(parsed_difficulty.as_str()),
+                RATED_CLASSIC_GENERATOR_VERSION,
+                &excluded,
+            )
+            .map_err(IpcErrorDto::from)?
+        && let Ok(dto) = serde_json::from_str::<RatedClassicPuzzleDto>(&payload)
+        && let Ok(fingerprint) = dto.fingerprint.parse::<u64>()
+    {
+        store
+            .record_fingerprint(
+                "classic",
+                parsed_difficulty.as_str(),
+                fingerprint,
+                FINGERPRINT_RETENTION_LIMIT,
+            )
+            .map_err(IpcErrorDto::from)?;
+        warmer.enqueue(
+            app_handle,
+            vec![WarmJob::ClassicRandom {
+                difficulty: parsed_difficulty,
+            }],
+        );
+        return Ok(dto);
+    }
+
     let parsed_seed = match seed {
         Some(raw) => raw
             .parse::<u64>()
@@ -164,13 +243,6 @@ pub async fn start_classic_game(
             rand::rng().random::<u64>()
         }
     };
-    let excluded = store
-        .recent_fingerprints(
-            "classic",
-            parsed_difficulty.as_str(),
-            FINGERPRINT_RETENTION_LIMIT,
-        )
-        .map_err(IpcErrorDto::from)?;
 
     let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -198,6 +270,14 @@ pub async fn start_classic_game(
             FINGERPRINT_RETENTION_LIMIT,
         )
         .map_err(IpcErrorDto::from)?;
+    if !has_explicit_seed {
+        warmer.enqueue(
+            app_handle,
+            vec![WarmJob::ClassicRandom {
+                difficulty: parsed_difficulty,
+            }],
+        );
+    }
     Ok(dto)
 }
 
@@ -248,7 +328,7 @@ fn rated_puzzle_to_dto(
     }
 }
 
-fn generate_rated_classic_with_exclusions_dto(
+pub(crate) fn generate_rated_classic_with_exclusions_dto(
     parsed_seed: u64,
     difficulty: ClassicDifficulty,
     max_attempts: u16,
@@ -267,7 +347,7 @@ fn generate_rated_classic_with_exclusions_dto(
     Ok(rated_puzzle_to_dto(generated))
 }
 
-fn generate_rated_classic_dto(
+pub(crate) fn generate_rated_classic_dto(
     seed: String,
     difficulty: String,
     max_attempts: u16,

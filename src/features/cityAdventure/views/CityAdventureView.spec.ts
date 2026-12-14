@@ -12,6 +12,10 @@ vi.mock('../../collections/api/contentProgress', () => ({
   loadContentProgress: vi.fn<typeof loadContentProgress>(),
   saveContentProgress: vi.fn<typeof saveContentProgress>(),
 }))
+vi.mock('../../classic/api/classicGenerator', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../classic/api/classicGenerator')>()
+  return { ...actual, warmSeededClassicPuzzles: vi.fn<typeof actual.warmSeededClassicPuzzles>().mockResolvedValue(undefined) }
+})
 
 async function mountView() {
   const router = createRouter({

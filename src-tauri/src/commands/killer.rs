@@ -1,17 +1,19 @@
 use std::collections::HashSet;
 
-use serde::Serialize;
-use tauri::State;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
 
 use crate::commands::GenerationRegistry;
 use crate::commands::error::IpcErrorDto;
+use crate::commands::warmer::{PuzzleWarmCoordinator, WarmJob, killer_random_cache_key};
 use crate::domain::cancellation::CancellationToken;
 use crate::domain::killer::{
-    KillerDifficulty, generate_killer_at_difficulty_cancellable, generate_unique_killer,
+    KILLER_RATED_GENERATOR_VERSION, KillerDifficulty, generate_killer_at_difficulty_cancellable,
+    generate_unique_killer,
 };
 use crate::storage::{FINGERPRINT_RETENTION_LIMIT, GameStore};
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -47,7 +49,7 @@ pub struct GeneratedKillerPuzzleDto {
     fingerprint: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -70,6 +72,12 @@ pub struct RatedKillerPuzzleDto {
     highest_technique: String,
     rating_steps: u16,
     attempts: u16,
+}
+
+impl RatedKillerPuzzleDto {
+    pub(crate) fn fingerprint_str(&self) -> &str {
+        &self.fingerprint
+    }
 }
 
 #[tauri::command]
@@ -112,7 +120,9 @@ pub async fn generate_killer_rated_puzzle(
     request_id: String,
     registry: State<'_, GenerationRegistry>,
     store: State<'_, GameStore>,
+    warmer: State<'_, PuzzleWarmCoordinator>,
 ) -> Result<RatedKillerPuzzleDto, IpcErrorDto> {
+    let _foreground = warmer.begin_foreground();
     let requested_difficulty = difficulty.clone();
     let excluded = store
         .recent_fingerprints("killer", &difficulty, FINGERPRINT_RETENTION_LIMIT)
@@ -139,7 +149,105 @@ pub async fn generate_killer_rated_puzzle(
     Ok(generated)
 }
 
-fn generate_killer_rated_unique_dto(
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn start_killer_game(
+    difficulty: String,
+    max_attempts: u16,
+    request_id: String,
+    seed: Option<String>,
+    registry: State<'_, GenerationRegistry>,
+    store: State<'_, GameStore>,
+    warmer: State<'_, PuzzleWarmCoordinator>,
+    app_handle: AppHandle,
+) -> Result<RatedKillerPuzzleDto, IpcErrorDto> {
+    let _foreground = warmer.begin_foreground();
+    let parsed_difficulty = difficulty
+        .parse::<KillerDifficulty>()
+        .map_err(|()| IpcErrorDto::invalid_difficulty("Killer"))?;
+    let has_explicit_seed = seed.is_some();
+    let excluded = store
+        .recent_fingerprints(
+            "killer",
+            parsed_difficulty.as_str(),
+            FINGERPRINT_RETENTION_LIMIT,
+        )
+        .map_err(IpcErrorDto::from)?;
+
+    if !has_explicit_seed
+        && let Some(payload) = store
+            .pop_pregenerated_puzzle(
+                &killer_random_cache_key(parsed_difficulty.as_str()),
+                KILLER_RATED_GENERATOR_VERSION,
+                &excluded,
+            )
+            .map_err(IpcErrorDto::from)?
+        && let Ok(dto) = serde_json::from_str::<RatedKillerPuzzleDto>(&payload)
+        && let Ok(fingerprint) = dto.fingerprint.parse::<u64>()
+    {
+        store
+            .record_fingerprint(
+                "killer",
+                parsed_difficulty.as_str(),
+                fingerprint,
+                FINGERPRINT_RETENTION_LIMIT,
+            )
+            .map_err(IpcErrorDto::from)?;
+        warmer.enqueue(
+            app_handle,
+            vec![WarmJob::KillerRandom {
+                difficulty: parsed_difficulty,
+            }],
+        );
+        return Ok(dto);
+    }
+
+    let resolved_seed = match seed {
+        Some(raw) => raw,
+        None => {
+            use rand::Rng;
+            rand::rng().random::<u64>().to_string()
+        }
+    };
+    let difficulty_str = parsed_difficulty.as_str().to_owned();
+    let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        generate_killer_rated_unique_dto(
+            resolved_seed,
+            difficulty_str,
+            max_attempts,
+            &cancellation,
+            &excluded,
+        )
+    })
+    .await;
+    registry.finish(&request_id).map_err(IpcErrorDto::from)?;
+
+    let generated = result.map_err(|error| IpcErrorDto::internal("start_killer_game", error))??;
+    let fingerprint = generated
+        .fingerprint
+        .parse::<u64>()
+        .map_err(|_| IpcErrorDto::internal("start_killer_game", "invalid fingerprint"))?;
+    store
+        .record_fingerprint(
+            "killer",
+            parsed_difficulty.as_str(),
+            fingerprint,
+            FINGERPRINT_RETENTION_LIMIT,
+        )
+        .map_err(IpcErrorDto::from)?;
+    if !has_explicit_seed {
+        warmer.enqueue(
+            app_handle,
+            vec![WarmJob::KillerRandom {
+                difficulty: parsed_difficulty,
+            }],
+        );
+    }
+    Ok(generated)
+}
+
+pub(crate) fn generate_killer_rated_unique_dto(
     seed: String,
     difficulty: String,
     max_attempts: u16,

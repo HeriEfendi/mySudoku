@@ -100,39 +100,7 @@ fn generate_killer_at_difficulty_inner(
                 puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
                 puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
                 rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
-                if rating.difficulty == difficulty && difficulty == KillerDifficulty::Medium {
-            const MEDIUM_MIN_CLUES: usize = 10;
-            let mut clues = puzzle.puzzle.cells().iter().filter(|&&d| d != 0).count();
-            if clues < MEDIUM_MIN_CLUES {
-                let mut positions: Vec<usize> = (0..CELL_COUNT)
-                    .filter(|&index| puzzle.puzzle.cells()[index] == 0)
-                    .collect();
-                positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
-                    candidate_seed.rotate_left(29),
-                ));
-                for index in positions {
-                    if clues >= MEDIUM_MIN_CLUES {
-                        break;
-                    }
-                    if cancellation.is_some_and(CancellationToken::is_cancelled) {
-                        return Err(KillerRatingError::Cancelled);
-                    }
-                    let previous_rating = rating.clone();
-                    puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
-                    let next_rating =
-                        rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
-                    if next_rating.difficulty == KillerDifficulty::Medium {
-                        rating = next_rating;
-                        clues += 1;
-                    } else {
-                        puzzle.puzzle.cells_mut()[index] = 0;
-                        rating = previous_rating;
-                    }
-                }
-            }
-        }
-
-        if rating.difficulty == difficulty {
+                if rating.difficulty == difficulty {
                     break;
                 }
                 if rating.difficulty < difficulty {
@@ -178,39 +146,7 @@ fn generate_killer_at_difficulty_inner(
 
                 puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
                 rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
-                if rating.difficulty == difficulty && difficulty == KillerDifficulty::Medium {
-            const MEDIUM_MIN_CLUES: usize = 10;
-            let mut clues = puzzle.puzzle.cells().iter().filter(|&&d| d != 0).count();
-            if clues < MEDIUM_MIN_CLUES {
-                let mut positions: Vec<usize> = (0..CELL_COUNT)
-                    .filter(|&index| puzzle.puzzle.cells()[index] == 0)
-                    .collect();
-                positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
-                    candidate_seed.rotate_left(29),
-                ));
-                for index in positions {
-                    if clues >= MEDIUM_MIN_CLUES {
-                        break;
-                    }
-                    if cancellation.is_some_and(CancellationToken::is_cancelled) {
-                        return Err(KillerRatingError::Cancelled);
-                    }
-                    let previous_rating = rating.clone();
-                    puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
-                    let next_rating =
-                        rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
-                    if next_rating.difficulty == KillerDifficulty::Medium {
-                        rating = next_rating;
-                        clues += 1;
-                    } else {
-                        puzzle.puzzle.cells_mut()[index] = 0;
-                        rating = previous_rating;
-                    }
-                }
-            }
-        }
-
-        if rating.difficulty == difficulty {
+                if rating.difficulty == difficulty {
                     break;
                 }
                 if rating.difficulty > difficulty {
@@ -435,7 +371,7 @@ fn generate_unique_killer_inner(
         }
     })?;
 
-    let mut puzzle = if empty_solutions == 1 {
+    let puzzle = if empty_solutions == 1 {
         empty
     } else {
         let mut puzzle = classic.solution;
@@ -1109,7 +1045,7 @@ fn best_killer_cell(
 
     let mut best: Option<(usize, u16, u32)> = None;
 
-    for index in 0..CELL_COUNT {
+    for (index, &cage_index) in cell_cages.iter().enumerate() {
         if grid.cells()[index] != 0 {
             continue;
         }
@@ -1117,11 +1053,11 @@ fn best_killer_cell(
         let row = index / 9;
         let col = index % 9;
         let box_idx = (row / 3) * 3 + col / 3;
-        let cage_index = cell_cages[index];
         let used = cage_used[cage_index];
         let sum = cage_sum[cage_index];
         let empty_count = cage_empty[cage_index];
-        let mut candidates = ALL_DIGITS & !(row_used[row] | col_used[col] | box_used[box_idx] | used);
+        let mut candidates =
+            ALL_DIGITS & !(row_used[row] | col_used[col] | box_used[box_idx] | used);
 
         if empty_count == 1 {
             let needed = cages[cage_index].target_sum.checked_sub(sum);
@@ -1164,7 +1100,25 @@ fn remaining_sum_is_possible(target: u16, used: u16, empty_count: usize) -> bool
     }
 
     let available = ALL_DIGITS & !used;
+    if empty_count == 1 {
+        return (1..=9).contains(&target) && (available & (1_u16 << target)) != 0;
+    }
     if (available.count_ones() as usize) < empty_count {
+        return false;
+    }
+    if empty_count == 2 {
+        for d in 1_u16..=9 {
+            if available & (1_u16 << d) == 0 {
+                continue;
+            }
+            let partner = match target.checked_sub(d) {
+                Some(p) if p > d && p <= 9 => p,
+                _ => continue,
+            };
+            if available & (1_u16 << partner) != 0 {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -1505,6 +1459,9 @@ mod tests {
                 break;
             }
         }
-        assert!(exhausted, "at least one seed in 1..=20 should not hit Expert on first attempt");
+        assert!(
+            exhausted,
+            "at least one seed in 1..=20 should not hit Expert on first attempt"
+        );
     }
 }

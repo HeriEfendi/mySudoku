@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
-import { CLASSIC_DIFFICULTY_OPTIONS, type ClassicDifficulty } from '../../classic/api/classicGenerator'
+import { CLASSIC_DIFFICULTY_OPTIONS, warmSeededClassicPuzzles, type ClassicDifficulty } from '../../classic/api/classicGenerator'
 import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
 import { loadActiveGame } from '../../classic/api/gameStorage'
 import { createTournamentProgress, isValidTournamentProgress, nextTournamentRound, TOURNAMENT_PROGRESS_ID, tournamentMedal, tournamentTotal, type TournamentProgress } from '../api/tournament'
@@ -29,7 +29,14 @@ async function load() {
   try {
     const stored = await loadContentProgress<TournamentProgress | null>(TOURNAMENT_PROGRESS_ID, null)
     if (stored && !isValidTournamentProgress(stored)) throw new Error('Data turnamen lokal rusak atau tidak didukung.')
-    if (stored) progress.value = stored
+    if (stored) {
+      progress.value = stored
+      const round = nextTournamentRound(stored)
+      const roundSeed = round !== null ? stored.roundSeeds[round - 1] : undefined
+      if (roundSeed) {
+        void warmSeededClassicPuzzles([{ difficulty: stored.difficulty, seed: roundSeed }]).catch(() => undefined)
+      }
+    }
   } catch (cause) { error.value = toAppIpcError(cause, 'Turnamen lokal gagal dimuat.').message }
 }
 
@@ -42,6 +49,8 @@ async function startNew() {
     const seed = String(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1)
     const run = createTournamentProgress(seed, difficulty.value)
     await persist(run)
+    const remainingTargets = run.roundSeeds.slice(1).map((roundSeed) => ({ difficulty: run.difficulty, seed: roundSeed }))
+    void warmSeededClassicPuzzles(remainingTargets).catch(() => undefined)
     await openRound(run, 1)
   } catch (cause) { error.value = toAppIpcError(cause, 'Turnamen gagal dimulai.').message }
   finally { loading.value = false }

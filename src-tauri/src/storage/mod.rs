@@ -14,7 +14,7 @@ use crate::domain::sudoku::{CELL_COUNT, Grid, count_solutions};
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 pub const FINGERPRINT_RETENTION_LIMIT: usize = 1_000;
-const DATABASE_SCHEMA_VERSION: i64 = 4;
+const DATABASE_SCHEMA_VERSION: i64 = 5;
 const THEME_PREFERENCE_KEY: &str = "theme";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -204,6 +204,11 @@ pub struct GameStore {
 impl GameStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;",
+        )?;
         Self::from_connection(connection)
     }
 
@@ -609,8 +614,184 @@ impl GameStore {
         Ok(())
     }
 
+    pub fn has_daily_snapshot(&self, date_iso: &str) -> Result<bool, StoreError> {
+        if !is_valid_iso_date(date_iso) {
+            return Err(StoreError::InvalidInput("tanggal Daily tidak valid"));
+        }
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let found = connection
+            .query_row(
+                "SELECT 1 FROM daily_puzzles WHERE date_iso = ?1 LIMIT 1",
+                [date_iso],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        Ok(found)
+    }
+
+    pub fn has_pregenerated_puzzle(
+        &self,
+        cache_key: &str,
+        generator_version: u16,
+    ) -> Result<bool, StoreError> {
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let found = connection
+            .query_row(
+                "SELECT 1 FROM pregenerated_puzzles
+                 WHERE cache_key = ?1 AND generator_version = ?2
+                 LIMIT 1",
+                (cache_key, generator_version),
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        Ok(found)
+    }
+
+    pub fn peek_pregenerated_puzzle(
+        &self,
+        cache_key: &str,
+        generator_version: u16,
+    ) -> Result<Option<String>, StoreError> {
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let payload = connection
+            .query_row(
+                "SELECT payload_json FROM pregenerated_puzzles
+                 WHERE cache_key = ?1 AND generator_version = ?2
+                 ORDER BY id DESC
+                 LIMIT 1",
+                (cache_key, generator_version),
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        Ok(payload)
+    }
+
+    pub fn pop_pregenerated_puzzle(
+        &self,
+        cache_key: &str,
+        generator_version: u16,
+        excluded_fingerprints: &HashSet<u64>,
+    ) -> Result<Option<String>, StoreError> {
+        let mut connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM pregenerated_puzzles
+             WHERE cache_key = ?1 AND generator_version != ?2",
+            (cache_key, generator_version),
+        )?;
+
+        let candidates: Vec<(i64, String, String)> = {
+            let mut statement = transaction.prepare(
+                "SELECT id, fingerprint, payload_json
+                 FROM pregenerated_puzzles
+                 WHERE cache_key = ?1 AND generator_version = ?2
+                 ORDER BY id ASC",
+            )?;
+            let rows = statement.query_map((cache_key, generator_version), |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+
+        let mut selected: Option<String> = None;
+        for (id, fingerprint, payload) in candidates {
+            transaction.execute("DELETE FROM pregenerated_puzzles WHERE id = ?1", [id])?;
+            let is_excluded = fingerprint
+                .parse::<u64>()
+                .ok()
+                .is_some_and(|fp| excluded_fingerprints.contains(&fp));
+            if !is_excluded {
+                selected = Some(payload);
+                break;
+            }
+        }
+
+        transaction.commit()?;
+        Ok(selected)
+    }
+
+    pub fn push_pregenerated_puzzle(
+        &self,
+        cache_key: &str,
+        generator_version: u16,
+        fingerprint: &str,
+        payload_json: &str,
+        max_per_key: usize,
+    ) -> Result<(), StoreError> {
+        if max_per_key == 0 {
+            return Ok(());
+        }
+        let mut connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM pregenerated_puzzles
+             WHERE cache_key = ?1 AND generator_version != ?2",
+            (cache_key, generator_version),
+        )?;
+        let existing_count: i64 = transaction.query_row(
+            "SELECT COUNT(*) FROM pregenerated_puzzles
+             WHERE cache_key = ?1 AND generator_version = ?2",
+            (cache_key, generator_version),
+            |row| row.get(0),
+        )?;
+        if existing_count < max_per_key as i64 {
+            transaction.execute(
+                "INSERT INTO pregenerated_puzzles (cache_key, generator_version, fingerprint, payload_json)
+                 VALUES (?1, ?2, ?3, ?4)",
+                (cache_key, generator_version, fingerprint, payload_json),
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn trim_pregenerated_prefix(
+        &self,
+        prefix: &str,
+        keep_limit: usize,
+    ) -> Result<(), StoreError> {
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| StoreError::PoisonedLock)?;
+        let pattern = format!("{prefix}%");
+        connection.execute(
+            "DELETE FROM pregenerated_puzzles
+             WHERE cache_key LIKE ?1
+               AND id NOT IN (
+                 SELECT id FROM pregenerated_puzzles
+                 WHERE cache_key LIKE ?1
+                 ORDER BY id DESC
+                 LIMIT ?2
+               )",
+            (&pattern, keep_limit as i64),
+        )?;
+        Ok(())
+    }
+
     #[cfg(test)]
-    fn in_memory() -> Result<Self, StoreError> {
+    pub(crate) fn in_memory() -> Result<Self, StoreError> {
         Self::from_connection(Connection::open_in_memory()?)
     }
 }
@@ -671,6 +852,10 @@ fn apply_migrations(transaction: &Transaction<'_>, current_version: i64) -> Resu
     if current_version < 4 {
         transaction.execute_batch(include_str!("migrations/004_local_content.sql"))?;
         transaction.pragma_update(None, "user_version", 4)?;
+    }
+    if current_version < 5 {
+        transaction.execute_batch(include_str!("migrations/005_puzzle_cache.sql"))?;
+        transaction.pragma_update(None, "user_version", 5)?;
     }
 
     Ok(())
@@ -1205,6 +1390,52 @@ mod tests {
         );
         assert!(store.save_content_progress("bad/id", "{} ").is_err());
         assert!(store.save_content_progress("valid-id", "not-json").is_err());
+    }
+
+    #[test]
+    fn caches_and_deduplicates_pregenerated_puzzles() {
+        let store = GameStore::in_memory().expect("store should initialize");
+        store
+            .push_pregenerated_puzzle("classic:master", 4, "111", r#"{"id":1}"#, 2)
+            .unwrap();
+        store
+            .push_pregenerated_puzzle("classic:master", 4, "222", r#"{"id":2}"#, 2)
+            .unwrap();
+        // Max per key = 2, third insert should not exceed cap.
+        store
+            .push_pregenerated_puzzle("classic:master", 4, "333", r#"{"id":3}"#, 2)
+            .unwrap();
+        assert!(store.has_pregenerated_puzzle("classic:master", 4).unwrap());
+
+        let excluded = HashSet::from([111_u64]);
+        let popped = store
+            .pop_pregenerated_puzzle("classic:master", 4, &excluded)
+            .unwrap();
+        assert_eq!(popped.as_deref(), Some(r#"{"id":2}"#));
+        assert!(!store.has_pregenerated_puzzle("classic:master", 4).unwrap());
+
+        store
+            .push_pregenerated_puzzle("classic-seeded:easy:1", 4, "10", r#"{"seed":1}"#, 1)
+            .unwrap();
+        store
+            .push_pregenerated_puzzle("classic-seeded:easy:2", 4, "20", r#"{"seed":2}"#, 1)
+            .unwrap();
+        store
+            .trim_pregenerated_prefix("classic-seeded:", 1)
+            .unwrap();
+        assert_eq!(
+            store
+                .peek_pregenerated_puzzle("classic-seeded:easy:1", 4)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            store
+                .peek_pregenerated_puzzle("classic-seeded:easy:2", 4)
+                .unwrap()
+                .as_deref(),
+            Some(r#"{"seed":2}"#)
+        );
     }
 
     #[test]
