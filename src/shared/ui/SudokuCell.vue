@@ -155,7 +155,7 @@ const accessibleLabel = computed(() => {
   border-bottom: 2px solid var(--color-ink-muted);
 }
 
-.cage-target { position: absolute; top: 2px; left: 3px; z-index: 2; color: var(--color-ink-muted); font-size: clamp(.4rem, 1.2vw, .58rem); font-weight: 800; line-height: 1; }
+.cage-target { position: absolute; top: max(4px, 11%); left: max(5px, 12%); z-index: 2; padding: 0 1px; border-radius: 2px; color: var(--color-ink-muted); font-size: clamp(.42rem, 1.3vw, .6rem); font-weight: 800; line-height: 1; pointer-events: none; }
 
 .cell-notes {
   display: grid;

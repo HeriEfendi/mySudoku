@@ -5,12 +5,12 @@ use super::cancellation::CancellationToken;
 use super::classic_rating::{RatingError, SolverState, Technique, next_logical_deduction};
 use super::sudoku::{
     CELL_COUNT, GenerationError, Grid, GridError, generate_unique, generate_unique_cancellable,
-    peers, used_digits,
+    peers,
 };
 
 const ALL_DIGITS: u16 = 0b11_1111_1110;
 pub const KILLER_GENERATOR_VERSION: u16 = 2;
-pub const KILLER_RATED_GENERATOR_VERSION: u16 = 3;
+pub const KILLER_RATED_GENERATOR_VERSION: u16 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cage {
@@ -100,7 +100,39 @@ fn generate_killer_at_difficulty_inner(
                 puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
                 puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
                 rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
-                if rating.difficulty == difficulty {
+                if rating.difficulty == difficulty && difficulty == KillerDifficulty::Medium {
+            const MEDIUM_MIN_CLUES: usize = 10;
+            let mut clues = puzzle.puzzle.cells().iter().filter(|&&d| d != 0).count();
+            if clues < MEDIUM_MIN_CLUES {
+                let mut positions: Vec<usize> = (0..CELL_COUNT)
+                    .filter(|&index| puzzle.puzzle.cells()[index] == 0)
+                    .collect();
+                positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                    candidate_seed.rotate_left(29),
+                ));
+                for index in positions {
+                    if clues >= MEDIUM_MIN_CLUES {
+                        break;
+                    }
+                    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                        return Err(KillerRatingError::Cancelled);
+                    }
+                    let previous_rating = rating.clone();
+                    puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
+                    let next_rating =
+                        rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
+                    if next_rating.difficulty == KillerDifficulty::Medium {
+                        rating = next_rating;
+                        clues += 1;
+                    } else {
+                        puzzle.puzzle.cells_mut()[index] = 0;
+                        rating = previous_rating;
+                    }
+                }
+            }
+        }
+
+        if rating.difficulty == difficulty {
                     break;
                 }
                 if rating.difficulty < difficulty {
@@ -146,13 +178,77 @@ fn generate_killer_at_difficulty_inner(
 
                 puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
                 rating = rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
-                if rating.difficulty == difficulty {
+                if rating.difficulty == difficulty && difficulty == KillerDifficulty::Medium {
+            const MEDIUM_MIN_CLUES: usize = 10;
+            let mut clues = puzzle.puzzle.cells().iter().filter(|&&d| d != 0).count();
+            if clues < MEDIUM_MIN_CLUES {
+                let mut positions: Vec<usize> = (0..CELL_COUNT)
+                    .filter(|&index| puzzle.puzzle.cells()[index] == 0)
+                    .collect();
+                positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                    candidate_seed.rotate_left(29),
+                ));
+                for index in positions {
+                    if clues >= MEDIUM_MIN_CLUES {
+                        break;
+                    }
+                    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                        return Err(KillerRatingError::Cancelled);
+                    }
+                    let previous_rating = rating.clone();
+                    puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
+                    let next_rating =
+                        rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
+                    if next_rating.difficulty == KillerDifficulty::Medium {
+                        rating = next_rating;
+                        clues += 1;
+                    } else {
+                        puzzle.puzzle.cells_mut()[index] = 0;
+                        rating = previous_rating;
+                    }
+                }
+            }
+        }
+
+        if rating.difficulty == difficulty {
                     break;
                 }
                 if rating.difficulty > difficulty {
                     puzzle.puzzle.cells_mut()[index] = given;
                     puzzle.fingerprint = killer_fingerprint(&puzzle.puzzle, &puzzle.cages);
                     continue;
+                }
+            }
+        }
+
+        if rating.difficulty == difficulty && difficulty == KillerDifficulty::Medium {
+            const MEDIUM_MIN_CLUES: usize = 10;
+            let mut clues = puzzle.puzzle.cells().iter().filter(|&&d| d != 0).count();
+            if clues < MEDIUM_MIN_CLUES {
+                let mut positions: Vec<usize> = (0..CELL_COUNT)
+                    .filter(|&index| puzzle.puzzle.cells()[index] == 0)
+                    .collect();
+                positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                    candidate_seed.rotate_left(29),
+                ));
+                for index in positions {
+                    if clues >= MEDIUM_MIN_CLUES {
+                        break;
+                    }
+                    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                        return Err(KillerRatingError::Cancelled);
+                    }
+                    let previous_rating = rating.clone();
+                    puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
+                    let next_rating =
+                        rate_killer_inner(&puzzle.puzzle, &puzzle.cages, cancellation, false)?;
+                    if next_rating.difficulty == KillerDifficulty::Medium {
+                        rating = next_rating;
+                        clues += 1;
+                    } else {
+                        puzzle.puzzle.cells_mut()[index] = 0;
+                        rating = previous_rating;
+                    }
                 }
             }
         }
@@ -326,34 +422,52 @@ fn generate_unique_killer_inner(
     })?;
     let cages = generate_cages(&classic.solution, seed ^ 0x4b49_4c4c_4552)
         .map_err(KillerGenerationError::InvalidCageLayout)?;
-    let mut puzzle = classic.solution;
-    let mut positions: Vec<usize> = (0..CELL_COUNT).collect();
-    positions.shuffle(&mut ChaCha8Rng::seed_from_u64(seed.rotate_left(23)));
-
-    for index in positions {
-        if cancellation.is_some_and(CancellationToken::is_cancelled) {
-            return Err(KillerGenerationError::Cancelled);
-        }
-        let original = puzzle.cells()[index];
-        puzzle.cells_mut()[index] = 0;
-        let solutions = match cancellation {
-            Some(cancellation) => {
-                count_killer_solutions_cancellable(&puzzle, &cages, 2, cancellation)
-            }
-            None => count_killer_solutions(&puzzle, &cages, 2),
-        }
-        .map_err(|error| {
-            if error == KillerSolveError::Cancelled {
-                KillerGenerationError::Cancelled
-            } else {
-                KillerGenerationError::Solver(error)
-            }
-        })?;
-        match solutions {
-            1 => {}
-            _ => puzzle.cells_mut()[index] = original,
-        }
+    let empty = Grid::empty();
+    let empty_solutions = match cancellation {
+        Some(cancellation) => count_killer_solutions_cancellable(&empty, &cages, 2, cancellation),
+        None => count_killer_solutions(&empty, &cages, 2),
     }
+    .map_err(|error| {
+        if error == KillerSolveError::Cancelled {
+            KillerGenerationError::Cancelled
+        } else {
+            KillerGenerationError::Solver(error)
+        }
+    })?;
+
+    let mut puzzle = if empty_solutions == 1 {
+        empty
+    } else {
+        let mut puzzle = classic.solution;
+        let mut positions: Vec<usize> = (0..CELL_COUNT).collect();
+        positions.shuffle(&mut ChaCha8Rng::seed_from_u64(seed.rotate_left(23)));
+
+        for index in positions {
+            if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                return Err(KillerGenerationError::Cancelled);
+            }
+            let original = puzzle.cells()[index];
+            puzzle.cells_mut()[index] = 0;
+            let solutions = match cancellation {
+                Some(cancellation) => {
+                    count_killer_solutions_cancellable(&puzzle, &cages, 2, cancellation)
+                }
+                None => count_killer_solutions(&puzzle, &cages, 2),
+            }
+            .map_err(|error| {
+                if error == KillerSolveError::Cancelled {
+                    KillerGenerationError::Cancelled
+                } else {
+                    KillerGenerationError::Solver(error)
+                }
+            })?;
+            match solutions {
+                1 => {}
+                _ => puzzle.cells_mut()[index] = original,
+            }
+        }
+        puzzle
+    };
 
     Ok(KillerPuzzle {
         fingerprint: killer_fingerprint(&puzzle, &cages),
@@ -654,13 +768,14 @@ pub fn generate_cages(solution: &Grid, seed: u64) -> Result<Vec<Cage>, KillerLay
         return Err(KillerLayoutError::InvalidSolution);
     }
 
+    const TARGET_SIZES: [usize; 7] = [2, 2, 3, 3, 3, 4, 4];
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut unassigned = [true; CELL_COUNT];
     let mut cages = Vec::new();
 
     while let Some(start) = choose_unassigned(&unassigned, &mut rng) {
         unassigned[start] = false;
-        let target_size = rng.random_range(1..=4);
+        let target_size = TARGET_SIZES[rng.random_range(0..TARGET_SIZES.len())];
         let mut cells = vec![start as u8];
 
         while cells.len() < target_size {
@@ -681,8 +796,68 @@ pub fn generate_cages(solution: &Grid, seed: u64) -> Result<Vec<Cage>, KillerLay
         cages.push(Cage { target_sum, cells });
     }
 
+    merge_single_cell_cages(&mut cages, solution);
+    for cage in &mut cages {
+        cage.cells.sort_unstable();
+    }
+    cages.sort_by_key(|cage| cage.cells[0]);
+
     validate_cages(solution, &cages)?;
     Ok(cages)
+}
+
+fn merge_single_cell_cages(cages: &mut Vec<Cage>, solution: &Grid) {
+    let mut cell_to_cage = [0_usize; CELL_COUNT];
+    for (cage_index, cage) in cages.iter().enumerate() {
+        for &cell in &cage.cells {
+            cell_to_cage[usize::from(cell)] = cage_index;
+        }
+    }
+
+    for cage_index in 0..cages.len() {
+        if cages[cage_index].cells.len() != 1 {
+            continue;
+        }
+        let cell = cages[cage_index].cells[0];
+        let digit = solution.cells()[usize::from(cell)];
+
+        let mut best_target: Option<(usize, usize)> = None;
+        for max_size in [4_usize, 5_usize] {
+            for neighbor in orthogonal_neighbors(usize::from(cell)) {
+                let target_index = cell_to_cage[neighbor];
+                if target_index == cage_index || cages[target_index].cells.is_empty() {
+                    continue;
+                }
+                let target_len = cages[target_index].cells.len();
+                if target_len >= max_size {
+                    continue;
+                }
+                let has_digit = cages[target_index]
+                    .cells
+                    .iter()
+                    .any(|&member| solution.cells()[usize::from(member)] == digit);
+                if has_digit {
+                    continue;
+                }
+                if best_target.is_none_or(|(_, best_len)| target_len < best_len) {
+                    best_target = Some((target_index, target_len));
+                }
+            }
+            if best_target.is_some() {
+                break;
+            }
+        }
+
+        if let Some((target_index, _)) = best_target {
+            cages[target_index].cells.push(cell);
+            cages[target_index].target_sum += u16::from(digit);
+            cages[cage_index].cells.clear();
+            cages[cage_index].target_sum = 0;
+            cell_to_cage[usize::from(cell)] = target_index;
+        }
+    }
+
+    cages.retain(|cage| !cage.cells.is_empty());
 }
 
 pub fn validate_cages(solution: &Grid, cages: &[Cage]) -> Result<(), KillerLayoutError> {
@@ -896,6 +1071,42 @@ fn best_killer_cell(
     cages: &[Cage],
     cell_cages: &[usize; CELL_COUNT],
 ) -> Option<(usize, u16)> {
+    let mut row_used = [0_u16; 9];
+    let mut col_used = [0_u16; 9];
+    let mut box_used = [0_u16; 9];
+    for (index, &digit) in grid.cells().iter().enumerate() {
+        if digit == 0 {
+            continue;
+        }
+        let bit = 1_u16 << digit;
+        let row = index / 9;
+        let col = index % 9;
+        row_used[row] |= bit;
+        col_used[col] |= bit;
+        box_used[(row / 3) * 3 + col / 3] |= bit;
+    }
+
+    let mut cage_used = [0_u16; CELL_COUNT];
+    let mut cage_sum = [0_u16; CELL_COUNT];
+    let mut cage_empty = [0_usize; CELL_COUNT];
+    for (cage_index, cage) in cages.iter().enumerate() {
+        let mut used = 0_u16;
+        let mut sum = 0_u16;
+        let mut empty = 0_usize;
+        for &cell in &cage.cells {
+            let digit = grid.cells()[usize::from(cell)];
+            if digit == 0 {
+                empty += 1;
+            } else {
+                used |= 1_u16 << digit;
+                sum += u16::from(digit);
+            }
+        }
+        cage_used[cage_index] = used;
+        cage_sum[cage_index] = sum;
+        cage_empty[cage_index] = empty;
+    }
+
     let mut best: Option<(usize, u16, u32)> = None;
 
     for index in 0..CELL_COUNT {
@@ -903,7 +1114,38 @@ fn best_killer_cell(
             continue;
         }
 
-        let candidates = killer_candidates(grid, &cages[cell_cages[index]], index);
+        let row = index / 9;
+        let col = index % 9;
+        let box_idx = (row / 3) * 3 + col / 3;
+        let cage_index = cell_cages[index];
+        let used = cage_used[cage_index];
+        let sum = cage_sum[cage_index];
+        let empty_count = cage_empty[cage_index];
+        let mut candidates = ALL_DIGITS & !(row_used[row] | col_used[col] | box_used[box_idx] | used);
+
+        if empty_count == 1 {
+            let needed = cages[cage_index].target_sum.checked_sub(sum);
+            candidates &= match needed {
+                Some(d) if (1..=9).contains(&d) => 1_u16 << d,
+                _ => 0,
+            };
+        } else {
+            let target_sum = cages[cage_index].target_sum;
+            let mut mask = candidates;
+            while mask != 0 {
+                let digit = mask.trailing_zeros() as u16;
+                let bit = 1_u16 << digit;
+                mask &= !bit;
+                let Some(remaining_sum) = target_sum.checked_sub(sum + digit) else {
+                    candidates &= !bit;
+                    continue;
+                };
+                if !remaining_sum_is_possible(remaining_sum, used | bit, empty_count - 1) {
+                    candidates &= !bit;
+                }
+            }
+        }
+
         let count = candidates.count_ones();
         if best.is_none_or(|(_, _, best_count)| count < best_count) {
             best = Some((index, candidates, count));
@@ -916,65 +1158,62 @@ fn best_killer_cell(
     best.map(|(index, candidates, _)| (index, candidates))
 }
 
-fn killer_candidates(grid: &Grid, cage: &Cage, index: usize) -> u16 {
-    let mut candidates = ALL_DIGITS & !used_digits(grid, index);
-    let mut used = 0;
-    let mut sum = 0;
-    let mut empty_count = 0;
-
-    for &cell in &cage.cells {
-        let digit = grid.cells()[usize::from(cell)];
-        if digit == 0 {
-            empty_count += 1;
-        } else {
-            used |= 1 << digit;
-            sum += u16::from(digit);
-        }
-    }
-    candidates &= !used;
-
-    for digit in 1u8..=9 {
-        let bit = 1 << digit;
-        if candidates & bit == 0 {
-            continue;
-        }
-
-        let Some(remaining_sum) = cage.target_sum.checked_sub(sum + u16::from(digit)) else {
-            candidates &= !bit;
-            continue;
-        };
-        if !remaining_sum_is_possible(remaining_sum, used | bit, empty_count - 1) {
-            candidates &= !bit;
-        }
-    }
-
-    candidates
-}
-
 fn remaining_sum_is_possible(target: u16, used: u16, empty_count: usize) -> bool {
     if empty_count == 0 {
         return target == 0;
     }
 
-    let available: Vec<u16> = (1u16..=9)
-        .filter(|digit| used & (1 << digit) == 0)
-        .collect();
-    if available.len() < empty_count {
+    let available = ALL_DIGITS & !used;
+    if (available.count_ones() as usize) < empty_count {
         return false;
     }
 
-    let min_sum: u16 = available.iter().take(empty_count).sum();
-    let max_sum: u16 = available.iter().rev().take(empty_count).sum();
+    let mut min_sum = 0_u16;
+    let mut rem = empty_count;
+    for d in 1_u16..=9 {
+        if available & (1 << d) != 0 {
+            min_sum += d;
+            rem -= 1;
+            if rem == 0 {
+                break;
+            }
+        }
+    }
+
+    let mut max_sum = 0_u16;
+    let mut rem = empty_count;
+    for d in (1_u16..=9).rev() {
+        if available & (1 << d) != 0 {
+            max_sum += d;
+            rem -= 1;
+            if rem == 0 {
+                break;
+            }
+        }
+    }
+
     (min_sum..=max_sum).contains(&target)
 }
 
 fn choose_unassigned(unassigned: &[bool; CELL_COUNT], rng: &mut ChaCha8Rng) -> Option<usize> {
-    let cells: Vec<usize> = unassigned
-        .iter()
-        .enumerate()
-        .filter_map(|(index, is_unassigned)| is_unassigned.then_some(index))
-        .collect();
-    (!cells.is_empty()).then(|| cells[rng.random_range(0..cells.len())])
+    let mut min_degree = usize::MAX;
+    let mut candidates = Vec::new();
+    for (index, &is_unassigned) in unassigned.iter().enumerate() {
+        if !is_unassigned {
+            continue;
+        }
+        let degree = orthogonal_neighbors(index)
+            .filter(|&neighbor| unassigned[neighbor])
+            .count();
+        if degree < min_degree {
+            min_degree = degree;
+            candidates.clear();
+            candidates.push(index);
+        } else if degree == min_degree {
+            candidates.push(index);
+        }
+    }
+    (!candidates.is_empty()).then(|| candidates[rng.random_range(0..candidates.len())])
 }
 
 fn adjacent_unassigned(
@@ -1216,13 +1455,56 @@ mod tests {
     }
 
     #[test]
+    fn generated_cages_avoid_excessive_singletons_and_sort_top_left() {
+        for seed in 1_u64..=10 {
+            let solution = generate_unique(seed, 81).expect("a full grid is a valid puzzle");
+            let cages = generate_cages(&solution.solution, seed ^ 0x4b49_4c4c_4552)
+                .expect("cages should be valid");
+            let singletons = cages.iter().filter(|cage| cage.cells.len() == 1).count();
+            assert!(
+                singletons <= 2,
+                "seed {seed} produced too many 1-cell cages: {singletons}"
+            );
+            assert!(cages.iter().all(|cage| {
+                (1..=5).contains(&cage.cells.len())
+                    && cage.cells.windows(2).all(|pair| pair[0] < pair[1])
+            }));
+        }
+    }
+
+    #[test]
+    fn killer_medium_provides_playable_clues_while_preserving_medium_rating() {
+        let generated = generate_killer_at_difficulty(1, KillerDifficulty::Medium, 5)
+            .expect("Medium Killer puzzle should generate");
+        let clue_count = generated
+            .puzzle
+            .puzzle
+            .cells()
+            .iter()
+            .filter(|&&digit| digit != 0)
+            .count();
+        assert_eq!(generated.rating.difficulty, KillerDifficulty::Medium);
+        assert!(
+            clue_count >= 8,
+            "Medium Killer should keep playable starting clues, got {clue_count}"
+        );
+    }
+
+    #[test]
     fn killer_generator_reports_when_the_requested_rating_is_not_reached() {
-        assert!(matches!(
-            generate_killer_at_difficulty(1, KillerDifficulty::Hard, 1),
-            Err(KillerRatingError::AttemptsExhausted {
-                difficulty: KillerDifficulty::Hard,
-                attempts: 1
-            })
-        ));
+        let mut exhausted = false;
+        for seed in 1_u64..=20 {
+            if matches!(
+                generate_killer_at_difficulty(seed, KillerDifficulty::Expert, 1),
+                Err(KillerRatingError::AttemptsExhausted {
+                    difficulty: KillerDifficulty::Expert,
+                    attempts: 1
+                })
+            ) {
+                exhausted = true;
+                break;
+            }
+        }
+        assert!(exhausted, "at least one seed in 1..=20 should not hit Expert on first attempt");
     }
 }

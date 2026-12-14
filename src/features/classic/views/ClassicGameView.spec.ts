@@ -136,6 +136,22 @@ describe('ClassicGameView', () => {
   })
 
   it('starts a game, locks givens, highlights on keypad without cell, and updates counts', async () => {
+    const puzzleWithOpenFiveAndNine = [...PUZZLE]
+    puzzleWithOpenFiveAndNine[13] = 0
+    puzzleWithOpenFiveAndNine[14] = 0
+    vi.mocked(startClassicGame).mockResolvedValueOnce({
+      puzzle: puzzleWithOpenFiveAndNine,
+      solution: [...SOLUTION],
+      seed: '101',
+      generatorVersion: 4,
+      fingerprint: '9999',
+      difficulty: 'easy',
+      difficultyRating: 120,
+      highestTechnique: 'naked_single',
+      ratingSteps: 10,
+      attempts: 1,
+    })
+
     const wrapper = await mountClassicView()
 
     await wrapper.get('.side-panel .primary-button').trigger('click')
@@ -148,7 +164,7 @@ describe('ClassicGameView', () => {
     await wrapper.get('[aria-label^="Angka 9,"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-cell-index="0"]').text()).toBe('5')
-    expect(wrapper.findAll('.is-match')).toHaveLength(9)
+    expect(wrapper.findAll('.is-match')).toHaveLength(8)
 
     // Selecting editable cell 2 and entering conflicting 5 marks conflicts without deleting entry
     await wrapper.get('[data-cell-index="2"]').trigger('click')
@@ -161,6 +177,29 @@ describe('ClassicGameView', () => {
     await wrapper.findAll('.tool-button').find((b) => b.text() === 'Hapus')!.trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-cell-index="2"]').text()).toBe('')
+  })
+
+  it('disables a keypad digit when 9 instances exist on the board and allows erasing back below 9', async () => {
+    const wrapper = await mountClassicView()
+    await wrapper.get('.side-panel .primary-button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[aria-label^="Angka 5,"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[aria-label^="Angka 4,"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-cell-index="2"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
+    await flushPromises()
+
+    const fourButton = wrapper.get('[aria-label^="Angka 4,"]')
+    expect(fourButton.attributes('disabled')).toBeDefined()
+    expect(fourButton.attributes('aria-label')).toContain('9 terisi, kuota penuh')
+
+    await wrapper.findAll('.tool-button').find((b) => b.text() === 'Hapus')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-cell-index="2"]').text()).toBe('')
+    expect(wrapper.get('[aria-label^="Angka 4,"]').attributes('disabled')).toBeUndefined()
   })
 
   it('supports candidate notes, clearing notes on answer, and undo/redo order', async () => {
@@ -203,9 +242,9 @@ describe('ClassicGameView', () => {
     await wrapper.get('.side-panel .primary-button').trigger('click')
     await flushPromises()
 
-    // Enter wrong digit 9 in cell 2
+    // Enter wrong digit 6 in cell 2
     await wrapper.get('[data-cell-index="2"]').trigger('click')
-    await wrapper.get('[aria-label^="Angka 9,"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 6,"]').trigger('click')
     await flushPromises()
 
     // Fill cell 3 with wrong digit 4 -> board is full but wrong!

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
   counts: number[]
   activeDigit: number | null
   disabled?: boolean
@@ -8,6 +8,10 @@ defineProps<{
 const emit = defineEmits<{
   choose: [digit: number]
 }>()
+
+function isQuotaReached(digit: number): boolean {
+  return (props.counts[digit] ?? 0) >= 9
+}
 </script>
 
 <template>
@@ -17,10 +21,17 @@ const emit = defineEmits<{
       :key="digit"
       type="button"
       class="number-key"
-      :class="{ 'is-active': activeDigit === digit }"
-      :aria-label="`Angka ${digit}, ${counts[digit] ?? 0} terisi`"
+      :class="{
+        'is-active': activeDigit === digit,
+        'is-exhausted': isQuotaReached(digit),
+      }"
+      :aria-label="
+        isQuotaReached(digit)
+          ? `Angka ${digit}, ${counts[digit] ?? 0} terisi, kuota penuh`
+          : `Angka ${digit}, ${counts[digit] ?? 0} terisi`
+      "
       :aria-pressed="activeDigit === digit"
-      :disabled="disabled"
+      :disabled="disabled || isQuotaReached(digit)"
       @click="emit('choose', digit)"
     >
       <span>{{ digit }}</span>
@@ -66,6 +77,13 @@ const emit = defineEmits<{
 .number-key:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.number-key.is-exhausted:disabled {
+  border-style: dashed;
+  background: var(--color-surface-muted);
+  color: var(--color-ink-muted);
+  opacity: 0.48;
 }
 
 @media (max-width: 400px) {

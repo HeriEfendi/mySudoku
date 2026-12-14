@@ -9,7 +9,7 @@ import { cancelGeneration, classicDifficultyLabel } from '../../classic/api/clas
 import type { KillerCageDto } from '../api/KillerCageDto'
 import { findKillerConflicts } from '../domain/killerConflicts'
 import { generateKillerRatedPuzzle, type KillerDifficulty } from '../api/killerGenerator'
-import { SNAPSHOT_SCHEMA_VERSION, saveActiveGame } from '../../classic/api/gameStorage'
+import { SNAPSHOT_SCHEMA_VERSION, loadActiveGame, saveActiveGame } from '../../classic/api/gameStorage'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
 import NumberPad from '../../../shared/ui/NumberPad.vue'
@@ -22,6 +22,7 @@ import ConfirmDialog from '../../../shared/ui/ConfirmDialog.vue'
 
 const router = useRouter()
 const game = useClassicGame()
+const savedSnapshot = ref<ActiveGameSnapshot | null>(null)
 const difficulty = ref<KillerDifficulty>('easy')
 const cages = ref<KillerCageDto[]>([])
 const loading = ref(false)
@@ -40,6 +41,10 @@ const options = [
 ]
 const killerConflicts = computed(() => findKillerConflicts(game.entries.value, cages.value))
 const conflicts = computed(() => [...new Set([...game.conflictingIndices.value, ...killerConflicts.value])])
+const hasUnfinishedSaved = computed(() => savedSnapshot.value !== null && !savedSnapshot.value.completed)
+const savedFilledCount = computed(() =>
+  savedSnapshot.value ? savedSnapshot.value.entries.filter((value) => value !== 0).length : 0,
+)
 const statusText = computed(() => {
   if (game.statusMessage.value) return game.statusMessage.value
   if (killerConflicts.value.length > 0) {
@@ -108,6 +113,7 @@ async function createGame() {
       redoStack: [],
     }
     await saveActiveGame(snapshot)
+    savedSnapshot.value = null
     cages.value = generated.cages
     game.hydrateSnapshot(snapshot)
     await router.replace('/killer')
@@ -138,10 +144,35 @@ async function cancelCurrentGeneration() {
 }
 
 async function restore() {
+  if (!isTauri()) return
+  game.errorMessage.value = ''
+  game.needsStorageReset.value = false
+  try {
+    const saved = await loadActiveGame('killer')
+    if (saved && !saved.completed) {
+      savedSnapshot.value = saved
+      difficulty.value = saved.difficulty as KillerDifficulty
+    }
+  } catch (cause) {
+    const appError = toAppIpcError(cause, 'Progres lokal gagal dipulihkan.')
+    game.errorMessage.value = appError.message
+    game.needsStorageReset.value =
+      appError.code === 'STORAGE_CORRUPT_DATA' ||
+      appError.code === 'STORAGE_UNSUPPORTED_SCHEMA'
+  }
+}
+
+async function resumeSavedGame() {
+  if (!savedSnapshot.value || loading.value) return
   await game.restoreActiveGame('killer')
-  cages.value = game.activeSnapshot.value?.killerCages ?? []
-  if (game.activeSnapshot.value) difficulty.value = game.activeSnapshot.value.difficulty as KillerDifficulty
-  if (!game.hasActiveGame.value && !game.errorMessage.value && isTauri()) await createGame()
+  if (game.hasActiveGame.value) {
+    cages.value = game.activeSnapshot.value?.killerCages ?? []
+    difficulty.value = (game.activeSnapshot.value?.difficulty as KillerDifficulty) ?? difficulty.value
+    savedSnapshot.value = null
+    if (game.statusMessage.value === 'Permainan Killer sebelumnya dipulihkan.') {
+      game.statusMessage.value = ''
+    }
+  }
 }
 
 function surrender() {
@@ -203,9 +234,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           <span aria-hidden="true">←</span><span class="exit-label">Beranda</span>
         </button>
         <span class="mode-pill">Killer Sudoku</span>
-        <strong>{{ classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? difficulty) }}</strong>
+        <strong v-if="game.hasActiveGame.value">{{ classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? difficulty) }}</strong>
       </div>
-      <div class="meta-stats">
+      <div v-if="game.hasActiveGame.value" class="meta-stats">
         <GameTimer :seconds="game.elapsedSeconds.value" :paused="game.isPausedByLifecycle.value" />
         <span class="hint-counter" :aria-label="`Petunjuk digunakan: ${game.hintsUsed.value}`">
           Petunjuk: <strong>{{ game.hintsUsed.value }}</strong>
@@ -237,8 +268,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
       </div>
       <button type="button" class="primary-button" @click="createGame">Main puzzle baru</button>
     </section>
-    <section class="killer-layout">
-      <div class="board-column">
+    <section class="killer-layout" :class="{ 'is-setup': !game.hasActiveGame.value }">
+      <div v-if="game.hasActiveGame.value" class="board-column">
         <SudokuBoard
           :grid="game.entries.value"
           :initial-grid="game.initialGrid.value"
@@ -273,11 +304,22 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           @surrender="confirmSurrender = true"
         />
       </div>
+      <div v-if="!game.hasActiveGame.value && hasUnfinishedSaved && savedSnapshot" class="panel-card resume-card">
+        <span class="resume-tag">Permainan aktif</span>
+        <h2>Killer · {{ classicDifficultyLabel(savedSnapshot.difficulty) }}</h2>
+        <p>
+          {{ savedFilledCount }}/81 sel terisi · Waktu <strong>{{ formatDuration(savedSnapshot.elapsedSeconds) }}</strong>
+          · Petunjuk {{ savedSnapshot.hintsUsed }} · Sisa {{ Math.max(0, 3 - (savedSnapshot.mistakes ?? 0)) }}/3
+        </p>
+        <button class="primary-button" type="button" :disabled="loading" @click="resumeSavedGame">
+          Lanjutkan permainan
+        </button>
+      </div>
       <aside v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
         <h2>Puzzle Killer Baru</h2>
         <p>Setiap kandang memiliki target jumlah dan tidak boleh mengulang angka.</p>
         <DifficultyPicker v-model="difficulty" :options="options" :disabled="loading" aria-label="Pilih tingkat Killer" />
-        <button class="primary-button" type="button" :disabled="loading" @click="game.isUnfinishedGame.value ? confirmReplace = true : createGame()">
+        <button class="primary-button" type="button" :disabled="loading" @click="(game.isUnfinishedGame.value || hasUnfinishedSaved) ? confirmReplace = true : createGame()">
           {{ loading ? 'Membuat puzzle…' : 'Mulai puzzle baru' }}
         </button>
         <button v-if="loading" class="secondary-button" type="button" :disabled="isCancelling" @click="cancelCurrentGeneration">
@@ -325,6 +367,9 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 .completion-card h2 { margin: 0 0 .25rem; color: var(--color-accent); font-size: 1.15rem; }
 .completion-card p { margin: 0; color: var(--color-ink); }
 .killer-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(16rem, .8fr); gap: 1rem; align-items: start; }
+.killer-layout.is-setup { grid-template-columns: minmax(0, 34rem); }
+.resume-card { border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-line)); background: color-mix(in srgb, var(--color-surface) 78%, var(--color-accent-soft)); }
+.resume-tag { color: var(--color-accent); font-size: .72rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 .board-column, .panel-card { display: grid; min-width: 0; gap: .8rem; }
 .board-column { justify-items: center; padding: clamp(.75rem, 2.5vw, 1.25rem); background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
 .panel-card { padding: 1rem; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); }
@@ -339,5 +384,5 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 @media (max-width: 560px) { .killer-header { gap: .45rem; } .meta-stats { justify-content: flex-end; gap: .45rem; } .exit-label { display: none; } }
 @media (max-width: 390px) { .killer-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; } .meta-stats { grid-column: 1 / -1; justify-content: flex-start; padding-left: .15rem; } }
 @media (max-width: 400px) { .meta-stats { gap: .55rem; } .meta-stats :deep(.timer-label) { display: none; } }
-@media (orientation: portrait) { .killer-page { display: flex; min-height: calc(100dvh - 2rem); padding-bottom: 5.25rem; flex-direction: column; } .killer-layout { display: flex; flex: 1; width: 100%; min-width: 0; min-height: 0; align-self: stretch; } .board-column { display: flex; flex: 1 1 auto; width: 100%; min-width: 0; min-height: max(34rem, calc(100dvh - 9rem)); flex-direction: column; align-self: stretch; align-items: center; justify-content: space-evenly; gap: .45rem; padding: .35rem 0; border: 0; border-radius: 0; background: transparent; } .board-column :deep(.sudoku-board), .board-column :deep(.number-pad) { width: min(100%, 31rem); align-self: center; } .action-toolbar { position: fixed; z-index: 20; right: max(.75rem, env(safe-area-inset-right)); bottom: 0; left: max(.75rem, env(safe-area-inset-left)); width: min(calc(100% - 1.5rem), 31rem); margin-inline: auto; padding: .55rem .5rem max(.55rem, env(safe-area-inset-bottom)); border: 1px solid var(--color-line); border-bottom: 0; border-radius: 1rem 1rem 0 0; background: var(--color-canvas); box-shadow: 0 -.5rem 1.5rem rgb(0 0 0 / 12%); } }
+@media (orientation: portrait) { .killer-page { display: flex; min-height: calc(100dvh - 2rem); padding-bottom: 5.25rem; flex-direction: column; } .killer-layout { display: flex; flex: 1; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; min-height: 0; align-self: stretch; } .board-column { display: flex; flex: 1 1 auto; width: 100%; min-width: 0; flex-direction: column; align-self: stretch; align-items: center; justify-content: flex-start; gap: .65rem; padding: .25rem 0; border: 0; border-radius: 0; background: transparent; } .board-column :deep(.sudoku-board), .board-column :deep(.number-pad) { width: min(100%, 31rem); align-self: center; } .action-toolbar { position: fixed; z-index: 20; right: max(.75rem, env(safe-area-inset-right)); bottom: 0; left: max(.75rem, env(safe-area-inset-left)); width: min(calc(100% - 1.5rem), 31rem); margin-inline: auto; padding: .55rem .5rem max(.55rem, env(safe-area-inset-bottom)); border: 1px solid var(--color-line); border-bottom: 0; border-radius: 1rem 1rem 0 0; background: var(--color-canvas); box-shadow: 0 -.5rem 1.5rem rgb(0 0 0 / 12%); } }
 </style>

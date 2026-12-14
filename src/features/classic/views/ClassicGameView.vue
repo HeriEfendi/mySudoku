@@ -432,7 +432,11 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <aside class="side-panel" aria-label="Pengaturan permainan Classic">
+      <aside
+        class="side-panel"
+        :class="{ 'is-hidden-portrait': game.hasActiveGame.value && !game.completed.value }"
+        aria-label="Pengaturan permainan Classic"
+      >
         <div v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
           <h2>Permainan Baru</h2>
           <p class="panel-hint">
@@ -836,23 +840,49 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
 }
 
-@media (orientation: portrait) {
-  .classic-page { display: flex; min-height: calc(100dvh - 2rem); padding-bottom: 5.25rem; flex-direction: column; }
+@media (max-width: 820px) {
+  .play-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
-  .shortcuts-card {
+@media (max-width: 400px) {
+  .board-column,
+  .panel-card {
+    padding: 0.65rem;
+    border-radius: var(--radius-md);
+  }
+}
+
+@media (orientation: portrait) {
+  .classic-page {
+    display: flex;
+    min-height: calc(100dvh - 2rem);
+    padding-bottom: 5.25rem;
+    flex-direction: column;
+  }
+
+  .shortcuts-card,
+  .side-panel.is-hidden-portrait {
     display: none;
   }
 
-  .play-layout { width: 100%; align-self: stretch; }
+  .play-layout {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    align-self: stretch;
+  }
 
   .board-column {
     flex: 1;
     width: 100%;
     align-self: stretch;
-    justify-content: space-evenly;
-    min-height: max(34rem, calc(100dvh - 9rem));
-    gap: 0.45rem;
-    padding: 0.35rem 0;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    padding: 0.25rem 0;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -864,8 +894,6 @@ onBeforeUnmount(() => {
     width: min(100%, 31rem);
     align-self: center;
   }
-
-  .play-layout { display: flex; flex: 1; min-height: 0; }
 
   .action-toolbar {
     position: fixed;
@@ -881,20 +909,6 @@ onBeforeUnmount(() => {
     border-radius: 1rem 1rem 0 0;
     background: var(--color-canvas);
     box-shadow: 0 -0.5rem 1.5rem rgb(0 0 0 / 12%);
-  }
-}
-
-@media (max-width: 820px) {
-  .play-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 400px) {
-  .board-column,
-  .panel-card {
-    padding: 0.65rem;
-    border-radius: var(--radius-md);
   }
 }
 </style>

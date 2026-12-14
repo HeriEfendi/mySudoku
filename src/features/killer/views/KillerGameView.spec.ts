@@ -126,12 +126,75 @@ describe('KillerGameView', () => {
     expect(deleteActiveGame).toHaveBeenCalledWith('killer')
   })
 
+  it('shows Killer difficulty selection before generating a new board', async () => {
+    const wrapper = await mountKillerView()
+
+    expect(generateKillerRatedPuzzle).not.toHaveBeenCalled()
+    expect(wrapper.find('.sudoku-board').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Pilih tingkat Killer"]').exists()).toBe(true)
+
+    const mediumButton = wrapper.findAll('[aria-label="Pilih tingkat Killer"] button').find((button) => button.text().includes('Sedang'))!
+    await mediumButton.trigger('click')
+    await wrapper.get('.panel-card .primary-button').trigger('click')
+    await flushPromises()
+
+    expect(generateKillerRatedPuzzle).toHaveBeenCalledWith(expect.any(String), 'medium', 200, expect.any(String))
+    expect(wrapper.find('.sudoku-board').exists()).toBe(true)
+  })
+
+  it('shows both resume option and difficulty picker when an unfinished killer game is saved', async () => {
+    vi.mocked(loadActiveGame).mockResolvedValue({
+      schemaVersion: 3,
+      mode: 'killer',
+      puzzleId: '777',
+      seed: '555',
+      generatorVersion: 3,
+      fingerprint: '777',
+      contentId: null,
+      contentItemId: null,
+      contentLevel: null,
+      difficulty: 'medium',
+      difficultyRating: 100,
+      highestTechnique: 'cage_combination',
+      dailyDate: null,
+      timeLimitSeconds: null,
+      remainingSeconds: null,
+      timedOut: false,
+      killerCages: CAGES,
+      puzzle: [...PUZZLE],
+      solution: [...SOLUTION],
+      entries: [...PUZZLE],
+      notes: Array.from({ length: 81 }, () => []),
+      elapsedSeconds: 19,
+      hintsUsed: 0,
+      mistakes: 0,
+      completed: false,
+      abandoned: false,
+      undoStack: [],
+      redoStack: [],
+    })
+
+    const wrapper = await mountKillerView()
+
+    expect(wrapper.find('.sudoku-board').exists()).toBe(false)
+    expect(wrapper.get('.resume-card').text()).toContain('Killer · Sedang')
+    expect(wrapper.find('[aria-label="Pilih tingkat Killer"]').exists()).toBe(true)
+
+    await wrapper.get('.resume-card .primary-button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.sudoku-board').exists()).toBe(true)
+    expect(wrapper.get('.killer-header').text()).toContain('Sedang')
+  })
+
   it('marks wrong full cells, supports hints/dismiss, and saves schemaVersion 3', async () => {
     const wrapper = await mountKillerView()
+    await wrapper.get('.panel-card .primary-button').trigger('click')
+    await flushPromises()
     expect(saveActiveGame).toHaveBeenCalledWith(expect.objectContaining({ schemaVersion: 3, mode: 'killer' }))
 
     await wrapper.get('[data-cell-index="2"]').trigger('click')
-    await wrapper.get('[aria-label^="Angka 9,"]').trigger('click')
+    await wrapper.get('[aria-label^="Angka 6,"]').trigger('click')
     await wrapper.get('[data-cell-index="3"]').trigger('click')
     await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
     await flushPromises()

@@ -101,7 +101,8 @@ function cageTarget(index: number): number | null {
   const cageIndex = cageMap.value[index] ?? -1
   if (cageIndex < 0) return null
   const cage = props.cages[cageIndex]
-  return cage?.cells[0] === index ? cage.targetSum : null
+  if (!cage || cage.cells.length === 0) return null
+  return Math.min(...cage.cells) === index ? cage.targetSum : null
 }
 
 watch(
