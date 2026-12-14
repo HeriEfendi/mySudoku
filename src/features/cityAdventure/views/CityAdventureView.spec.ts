@@ -38,23 +38,24 @@ describe('CityAdventureView', () => {
     vi.mocked(saveContentProgress).mockResolvedValue()
   })
 
-  it('creates and saves a stable offline city order with 50 levels per city', async () => {
+  it('creates and saves a stable offline city order with a unified 50-tile puzzle grid', async () => {
     vi.mocked(loadContentProgress).mockResolvedValueOnce(null)
     const { router, wrapper } = await mountView()
     expect(CITY_STORIES).toHaveLength(50)
     expect(validateCityStories(CITY_STORIES)).toBe(true)
     expect(wrapper.findAll('.city-choice')).toHaveLength(50)
     expect(saveContentProgress).toHaveBeenCalledTimes(1)
-    expect(wrapper.findAll('.level-button')).toHaveLength(50)
+    expect(wrapper.find('.level-grid').exists()).toBe(false)
+    expect(wrapper.findAll('.piece-cover .piece-tile')).toHaveLength(50)
     expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(0)
-    expect(wrapper.findAll('.level-button')[1]!.attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('.piece-cover .piece-tile')[16]!.attributes('disabled')).toBeUndefined()
     expect(wrapper.findAll('.city-choice')[1]!.attributes('disabled')).toBeDefined()
-    await wrapper.findAll('.level-button')[0]!.trigger('click')
+    await wrapper.findAll('.piece-cover .piece-tile')[16]!.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/classic')
     expect(router.currentRoute.value.query.contentId).toBe('city-campaign-v1')
     expect(router.currentRoute.value.query.contentItemId).toBeTruthy()
-    expect(router.currentRoute.value.query.contentLevel).toBe('1')
+    expect(router.currentRoute.value.query.contentLevel).toBe('17')
   })
 
   it('unlocks the next city and achievement only after the current city has 50 completions', async () => {
@@ -71,14 +72,16 @@ describe('CityAdventureView', () => {
     expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(50)
   })
 
-  it('reveals only one additional picture tile for a single completed level', async () => {
-    const campaign = createEmptyCityCampaign(CITY_STORIES, 90)
+  it('reveals the exact chosen tile when a non-sequential level is completed', async () => {
+    let campaign = createEmptyCityCampaign(CITY_STORIES, 90)
     const firstCity = campaign.assignment.cityOrder[0]!
-    campaign.completedLevelsByCity[firstCity] = [1]
+    campaign = completeCityLevel(campaign, firstCity, 5)
     vi.mocked(loadContentProgress).mockResolvedValueOnce(campaign)
     const { wrapper } = await mountView()
+    const tiles = wrapper.findAll('.piece-cover .piece-tile')
     expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(1)
-    expect(wrapper.findAll('.level-button')[1]!.attributes('disabled')).toBeUndefined()
-    expect(wrapper.findAll('.level-button')[2]!.attributes('disabled')).toBeDefined()
+    expect(tiles[4]!.classes()).toContain('is-open')
+    expect(tiles[0]!.classes()).not.toContain('is-open')
+    expect(tiles[10]!.attributes('disabled')).toBeUndefined()
   })
 })

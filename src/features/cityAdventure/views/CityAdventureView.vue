@@ -28,7 +28,6 @@ const orderedCities = computed(() => (progress.value?.assignment.cityOrder ?? []
 }))
 const selectedCity = computed(() => citiesById.get(selectedCityId.value) ?? orderedCities.value[0])
 const selectedCityProgress = computed(() => progress.value?.completedLevelsByCity[selectedCityId.value] ?? [])
-const nextLevel = computed(() => selectedCityProgress.value.length + 1)
 const completedCitySet = computed(() => new Set(progress.value?.achievements.map((id) => id.replace(/^city-/, '')) ?? []))
 const isCityUnlocked = (index: number) => index === 0 || completedCitySet.value.has(orderedCities.value[index - 1]?.id ?? '')
 
@@ -62,7 +61,7 @@ async function resetCampaign() {
 function playLevel(level: number) {
   const city = selectedCity.value
   const campaign = progress.value
-  if (!city || !campaign || level > nextLevel.value) return
+  if (!city || !campaign || level < 1 || level > 50) return
   const puzzleId = campaign.assignment.levelOrderByCity[city.id]?.[level - 1]
   if (!puzzleId) return
   const seed = cityLevelSeed(campaign.assignment.seed, city.id, puzzleId)
@@ -75,11 +74,13 @@ function playLevel(level: number) {
 onMounted(initialize)
 
 watch(
-  [selectedCity, nextLevel, progress],
-  ([city, level, campaign]) => {
-    if (!city || !campaign || level > 50) return
-    const targets = [level, level + 1]
-      .filter((lvl) => lvl <= 50)
+  [selectedCity, selectedCityProgress, progress],
+  ([city, completed, campaign]) => {
+    if (!city || !campaign) return
+    const completedSet = new Set(completed)
+    const targets = Array.from({ length: 50 }, (_, index) => index + 1)
+      .filter((lvl) => !completedSet.has(lvl))
+      .slice(0, 3)
       .flatMap((lvl) => {
         const puzzleId = campaign.assignment.levelOrderByCity[city.id]?.[lvl - 1]
         if (!puzzleId) return []
@@ -106,14 +107,14 @@ watch(
         </button>
       </aside>
       <section v-if="selectedCity" class="city-detail">
-        <header><p class="eyebrow">{{ selectedCity.country }} · {{ selectedCity.continent }}</p><h2>{{ selectedCity.name }}</h2><p>50 level Classic · Selesaikan semua level untuk membuka achievement kota dan petualangan berikutnya.</p></header>
-        <CityIllustration :city="selectedCity" :revealed-count="selectedCityProgress.length" />
+        <header><p class="eyebrow">{{ selectedCity.country }} · {{ selectedCity.continent }}</p><h2>{{ selectedCity.name }}</h2><p>50 keping level Classic · Pilih keping mana saja untuk membuka bagian ilustrasi kota dan raih achievement setelah ke-50 keping selesai.</p></header>
+        <CityIllustration
+          :city="selectedCity"
+          :completed-levels="selectedCityProgress"
+          :interactive="true"
+          @select-level="playLevel"
+        />
         <p v-if="completedCitySet.has(selectedCity.id)" class="city-achievement">★ Achievement kota diperoleh</p>
-        <div class="level-grid" aria-label="Level kota">
-          <button v-for="level in 50" :key="level" type="button" class="level-button" :class="{ 'is-complete': selectedCityProgress.includes(level), 'is-current': level === nextLevel && !selectedCityProgress.includes(level) }" :aria-label="`Level ${level}${selectedCityProgress.includes(level) ? ', selesai' : level === nextLevel ? ', siap dimainkan' : ', terkunci'}`" :disabled="level > nextLevel" @click="playLevel(level)">
-            <span>{{ level }}</span><span v-if="selectedCityProgress.includes(level)" aria-hidden="true">✓</span><span v-else-if="level > nextLevel" class="level-lock" aria-hidden="true">·</span>
-          </button>
-        </div>
       </section>
     </section>
   </main>
@@ -133,14 +134,6 @@ watch(
 .city-detail h2 { margin: .2rem 0; }
 .city-detail header p:last-child { color: var(--color-ink-muted); }
 .city-achievement { margin: -.25rem 0 0; color: var(--color-accent); font-size: .84rem; font-weight: 750; }
-.level-grid { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: .4rem; }
-.level-button { display: grid; place-items: center; position: relative; min-width: 0; aspect-ratio: 1; padding: .2rem; border: 1px solid var(--color-line); border-radius: .65rem; background: var(--color-surface); color: var(--color-ink); font-size: .84rem; font-weight: 650; font-variant-numeric: tabular-nums; transition: border-color 150ms ease, background 150ms ease, transform 150ms ease; }
-.level-button:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--color-accent); }
-.level-button:disabled { color: var(--color-ink-muted); opacity: .48; }
-.level-button.is-complete { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: 800; }
-.level-button.is-current { outline: 2px solid var(--color-accent); outline-offset: 1px; }
-.level-lock { position: absolute; top: .1rem; right: .25rem; color: var(--color-ink-muted); }
 @media (max-width: 760px) { .city-layout { grid-template-columns: minmax(0, 1fr); } .city-list { max-height: 14rem; grid-template-columns: repeat(2,minmax(0,1fr)); } .city-list .eyebrow { grid-column: 1/-1; } }
-@media (max-width: 760px) { .level-grid { grid-template-columns: repeat(5,minmax(0,1fr)); gap: .55rem; } .level-button { border-radius: .75rem; font-size: .92rem; } }
 @media (max-width: 480px) { .city-list { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -29,9 +29,17 @@ describe('city campaign assignment', () => {
     expect(() => createCityCampaignAssignment(cities.slice(1), 1)).toThrow('tepat 50 kota')
   })
 
-  it('records city achievements exactly when all 50 levels are complete', () => {
+  it('records city achievements exactly when all 50 levels are complete in any order', () => {
     let progress = createEmptyCityCampaign(cities, 8)
-    for (let level = 1; level <= 49; level++) progress = completeCityLevel(progress, 'city-0', level)
+    progress = completeCityLevel(progress, 'city-0', 25)
+    progress = completeCityLevel(progress, 'city-0', 5)
+    expect(progress.completedLevelsByCity['city-0']).toEqual([5, 25])
+    expect(isValidCityCampaignProgress(cities, progress)).toBe(true)
+
+    for (let level = 1; level <= 50; level++) {
+      if (level === 50) continue
+      progress = completeCityLevel(progress, 'city-0', level)
+    }
     expect(progress.achievements).toEqual([])
     progress = completeCityLevel(progress, 'city-0', 50)
     expect(progress.achievements).toEqual(['city-city-0'])

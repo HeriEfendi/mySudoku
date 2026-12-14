@@ -53,7 +53,7 @@ export function isValidCityCampaignProgress(cities: CityStorySummary[], progress
     const completed = progress.completedLevelsByCity[id]
     return Array.isArray(levels) && levels.length === 50 && new Set(levels).size === 50 &&
       levels.every((level) => Number.isInteger(level) && level >= 1 && level <= 50) &&
-      Array.isArray(completed) && new Set(completed).size === completed.length && completed.every((level, index) => level === index + 1 && levels.includes(level))
+      Array.isArray(completed) && new Set(completed).size === completed.length && completed.every((level) => Number.isInteger(level) && level >= 1 && level <= 50 && levels.includes(level))
   })
   if (!citiesValid || new Set(progress.achievements).size !== progress.achievements.length) return false
   const expectedAchievements = ids.filter((id) => progress.completedLevelsByCity[id]?.length === 50).map((id) => `city-${id}`)
@@ -106,8 +106,8 @@ export function createEmptyCityCampaign(cities: CityStorySummary[], seed: number
 export function completeCityLevel(progress: CityCampaignProgress, cityId: string, level: number): CityCampaignProgress {
   if (!progress.assignment.cityOrder.includes(cityId) || !Number.isInteger(level) || level < 1 || level > 50) return progress
   const existing = progress.completedLevelsByCity[cityId] ?? []
-  if (existing.includes(level) || level !== existing.length + 1) return progress
-  const completed = [...existing, level]
+  if (existing.includes(level)) return progress
+  const completed = [...existing, level].sort((a, b) => a - b)
   const completedLevelsByCity = { ...progress.completedLevelsByCity, [cityId]: completed }
   const achievements = completed.length === 50
     ? [...new Set([...progress.achievements, `city-${cityId}`])]
