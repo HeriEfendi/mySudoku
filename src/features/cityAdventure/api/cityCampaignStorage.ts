@@ -1,5 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress, saveContentProgress } from '../../../shared/api/contentProgress'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { CITY_STORIES, validateCityStories } from './cityStories'
 import {

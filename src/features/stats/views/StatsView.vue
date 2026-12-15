@@ -8,13 +8,7 @@ import { classicDifficultyLabel } from '../../classic/api/classicGenerator'
 import { loadClassicStats } from '../../classic/api/gameStorage'
 import { loadDailySummary, localIsoDate } from '../../daily/api/dailyChallenge'
 import type { DailySummaryDto } from '../../daily/api/DailySummaryDto'
-import {
-  CARD_COLLECTION_ID,
-  CARD_COLLECTION_LEVELS,
-  EMPTY_CARD_COLLECTION_PROGRESS,
-  type CardCollectionProgress,
-} from '../../collections/api/cardCollection'
-import { loadContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress } from '../../../shared/api/contentProgress'
 import {
   CITY_CAMPAIGN_PROGRESS_ID,
   type CityCampaignProgress,
@@ -30,13 +24,12 @@ import type { GameModeStatDto } from '../api/GameModeStatDto'
 const MODE_LABELS: Record<string, string> = {
   classic: 'Classic',
   daily: 'Daily Challenge',
-  timed: 'Tantangan Waktu',
+  timed: 'Turnamen Berwaktu',
   killer: 'Killer Sudoku',
 }
 
 const stats = ref<GameModeStatDto[]>([])
 const daily = ref<DailySummaryDto | null>(null)
-const collectionCount = ref(0)
 const cityLevelsCount = ref(0)
 const cityAchievementsCount = ref(0)
 const tournamentSummary = ref('')
@@ -72,16 +65,14 @@ async function loadAllStats() {
   loading.value = true
   error.value = ''
   try {
-    const [loadedStats, dailySummary, collection, campaign, tournament] = await Promise.all([
+    const [loadedStats, dailySummary, campaign, tournament] = await Promise.all([
       loadClassicStats(),
       loadDailySummary(localIsoDate()),
-      loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS),
       loadContentProgress<CityCampaignProgress | null>(CITY_CAMPAIGN_PROGRESS_ID, null),
       loadContentProgress<TournamentProgress | null>(TOURNAMENT_PROGRESS_ID, null),
     ])
     stats.value = loadedStats
     daily.value = dailySummary
-    collectionCount.value = Array.isArray(collection.completedLevels) ? collection.completedLevels.length : 0
     if (campaign) {
       cityLevelsCount.value = Object.values(campaign.completedLevelsByCity).reduce(
         (sum, list) => sum + list.length,
@@ -152,15 +143,11 @@ onMounted(() => {
         <h3>Konten Lokal</h3>
         <ul class="content-list">
           <li>
-            <span>Koleksi Kartu (Geometri Kecil)</span>
-            <strong>{{ collectionCount }} / {{ CARD_COLLECTION_LEVELS.length }}</strong>
+            <span>Petualangan Kota &amp; Galeri Kartu</span>
+            <strong>{{ cityLevelsCount }} / 2500 level · {{ cityAchievementsCount }} / 50 kartu kota</strong>
           </li>
           <li>
-            <span>Petualangan Kota</span>
-            <strong>{{ cityLevelsCount }} / 2500 level · {{ cityAchievementsCount }} / 50 kota</strong>
-          </li>
-          <li>
-            <span>Turnamen Lokal</span>
+            <span>Turnamen Berwaktu</span>
             <strong>{{ tournamentSummary || 'Belum dimulai' }}</strong>
           </li>
         </ul>

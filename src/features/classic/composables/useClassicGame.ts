@@ -260,6 +260,7 @@ export function useClassicGame() {
     contentId?: string,
     contentItemId?: string,
     contentLevel?: number,
+    timeLimitSeconds?: number | null,
   ): Promise<void> {
     errorMessage.value = ''
     statusMessage.value = ''
@@ -275,7 +276,7 @@ export function useClassicGame() {
         : await startClassicGame(difficulty, CLASSIC_DEFAULT_MAX_ATTEMPTS, requestId, seed)
       const snapshot: ActiveGameSnapshot = {
         schemaVersion: SNAPSHOT_SCHEMA_VERSION,
-        mode: 'classic',
+        mode: timeLimitSeconds ? 'timed' : 'classic',
         puzzleId: generated.fingerprint,
         seed: generated.seed,
         generatorVersion: generated.generatorVersion,
@@ -284,8 +285,8 @@ export function useClassicGame() {
         difficultyRating: generated.difficultyRating,
         highestTechnique: generated.highestTechnique,
         dailyDate: null,
-        timeLimitSeconds: null,
-        remainingSeconds: null,
+        timeLimitSeconds: timeLimitSeconds ?? null,
+        remainingSeconds: timeLimitSeconds ?? null,
         timedOut: false,
         killerCages: [],
         contentId: contentId ?? null,

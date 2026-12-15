@@ -31,11 +31,9 @@ const totalCompleted = computed(() =>
 
 const modeShortcuts = [
   { to: '/daily', title: 'Daily Challenge', tag: 'Harian', icon: 'daily', desc: 'Puzzle baru setiap hari, plus arsip tanggal.' },
-  { to: '/timed', title: 'Tantangan Waktu', tag: '5–15 menit', icon: 'timed', desc: 'Uji fokusmu sebelum waktu habis.' },
   { to: '/killer', title: 'Killer Sudoku', tag: 'Strategi', icon: 'killer', desc: 'Pecahkan kandang dan jumlahnya.' },
-  { to: '/collections', title: 'Koleksi Kartu', tag: 'Koleksi', icon: 'collections', desc: 'Selesaikan set dan buka ilustrasi.' },
-  { to: '/cities', title: 'Petualangan Kota', tag: '50 kota', icon: 'cities', desc: 'Jelajahi kota lewat puzzle dan cerita.' },
-  { to: '/tournament', title: 'Turnamen Lokal', tag: '3 ronde', icon: 'tournament', desc: 'Rangkai kemenangan dan raih medali.' },
+  { to: '/cities', title: 'Petualangan Kota', tag: '50 kota & kartu', icon: 'cities', desc: 'Jelajahi kota dan kumpulkan galeri kartu.' },
+  { to: '/tournament', title: 'Turnamen Berwaktu', tag: '3 ronde · timer', icon: 'tournament', desc: 'Rangkai 3 ronde berbatas waktu dan raih medali.' },
 ] as const
 
 async function refreshHome() {
@@ -153,17 +151,8 @@ onMounted(() => {
                   <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
                   <path d="M8 3.5v3M16 3.5v3M3.5 9.5h17M12 12.5l1.1 2.2 2.4.3-1.7 1.7.4 2.4-2.2-1.1-2.2 1.1.4-2.4-1.7-1.7 2.4-.3z" />
                 </svg>
-                <svg v-else-if="mode.icon === 'timed'" viewBox="0 0 24 24">
-                  <circle cx="12" cy="13" r="8" />
-                  <path d="M9.5 3.5h5M12 13V9.5M12 13l2.5 1.5" />
-                </svg>
                 <svg v-else-if="mode.icon === 'killer'" viewBox="0 0 24 24">
                   <path d="M17.5 6H7.5l5 6-5 6h10" />
-                </svg>
-                <svg v-else-if="mode.icon === 'collections'" viewBox="0 0 24 24">
-                  <rect x="4" y="6" width="13" height="14" rx="2" />
-                  <path d="M8 4h10a2 2 0 0 1 2 2v11" />
-                  <path d="M8 11h5M8 14.5h5" />
                 </svg>
                 <svg v-else-if="mode.icon === 'cities'" viewBox="0 0 24 24">
                   <path d="M12 20.5s6-5.3 6-10.5a6 6 0 1 0-12 0c0 5.2 6 10.5 6 10.5z" />

@@ -3,12 +3,12 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isTauri } from '@tauri-apps/api/core'
 import TournamentView from './TournamentView.vue'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress, saveContentProgress } from '../../../shared/api/contentProgress'
 import { loadActiveGame } from '../../classic/api/gameStorage'
 import { createTournamentProgress, recordTournamentRound, type TournamentProgress } from '../api/tournament'
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn<typeof isTauri>() }))
-vi.mock('../../collections/api/contentProgress', () => ({ loadContentProgress: vi.fn<typeof loadContentProgress>(), saveContentProgress: vi.fn<typeof saveContentProgress>() }))
+vi.mock('../../../shared/api/contentProgress', () => ({ loadContentProgress: vi.fn<typeof loadContentProgress>(), saveContentProgress: vi.fn<typeof saveContentProgress>() }))
 vi.mock('../../classic/api/gameStorage', () => ({ loadActiveGame: vi.fn<typeof loadActiveGame>() }))
 vi.mock('../../classic/api/classicGenerator', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../classic/api/classicGenerator')>()
@@ -35,15 +35,21 @@ describe('TournamentView', () => {
     vi.mocked(loadActiveGame).mockResolvedValue(null)
   })
 
-  it('saves a seeded three-round tournament and starts the selected difficulty', async () => {
+  it('saves a seeded three-round timed tournament and starts the selected difficulty and time limit', async () => {
     const { router, wrapper } = await mountView()
-    await wrapper.get('[role="radio"][aria-checked="false"]').trigger('click')
+    await wrapper.get('[aria-label="Batas waktu per ronde"] [role="radio"][aria-checked="false"]').trigger('click')
+    await wrapper.get('[aria-label="Tingkat Turnamen"] [role="radio"][aria-checked="false"]').trigger('click')
     await wrapper.get('.primary-button').trigger('click')
     await flushPromises()
     expect(saveContentProgress).toHaveBeenCalledWith('local-tournament-v1', expect.objectContaining({
-      difficulty: 'medium', roundSeeds: [expect.any(String), expect.any(String), expect.any(String)], results: [null, null, null],
+      difficulty: 'medium',
+      roundTimeSeconds: 300,
+      roundSeeds: [expect.any(String), expect.any(String), expect.any(String)],
+      results: [null, null, null],
     }))
     expect(router.currentRoute.value.path).toBe('/classic')
+    expect(router.currentRoute.value.query.mode).toBe('timed')
+    expect(router.currentRoute.value.query.timeLimit).toBe('300')
     expect(router.currentRoute.value.query.contentLevel).toBe('1')
     expect(router.currentRoute.value.query.difficulty).toBe('medium')
   })

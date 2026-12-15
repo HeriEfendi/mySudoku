@@ -5,10 +5,10 @@ import { isTauri } from '@tauri-apps/api/core'
 import CityAdventureView from './CityAdventureView.vue'
 import { CITY_STORIES, validateCityStories } from '../api/cityStories'
 import { completeCityLevel, createEmptyCityCampaign } from '../api/cityCampaign'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress, saveContentProgress } from '../../../shared/api/contentProgress'
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: vi.fn<typeof isTauri>() }))
-vi.mock('../../collections/api/contentProgress', () => ({
+vi.mock('../../../shared/api/contentProgress', () => ({
   loadContentProgress: vi.fn<typeof loadContentProgress>(),
   saveContentProgress: vi.fn<typeof saveContentProgress>(),
 }))
@@ -101,5 +101,18 @@ describe('CityAdventureView', () => {
     expect(tiles[4]!.classes()).toContain('is-open')
     expect(tiles[0]!.classes()).not.toContain('is-open')
     expect(tiles[10]!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows unlocked city reward card and gallery tab when a city reaches 50 stars', async () => {
+    let campaign = createEmptyCityCampaign(CITY_STORIES, 12)
+    const firstCity = campaign.assignment.cityOrder[0]!
+    for (let level = 1; level <= 50; level++) campaign = completeCityLevel(campaign, firstCity, level)
+    vi.mocked(loadContentProgress).mockResolvedValueOnce(campaign)
+    const { wrapper } = await mountView()
+    expect(wrapper.find('.city-reward-card').exists()).toBe(true)
+    const galleryTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().includes('Galeri Kartu'))!
+    expect(galleryTab.text()).toContain('1/50')
+    await galleryTab.trigger('click')
+    expect(wrapper.findAll('.city-gallery-card')).toHaveLength(1)
   })
 })

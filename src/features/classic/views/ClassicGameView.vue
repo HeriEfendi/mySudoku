@@ -16,8 +16,7 @@ import SudokuBoard from '../../../shared/ui/SudokuBoard.vue'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import { recordGameResult } from '../../timed/api/timedChallenge'
 import { tickCountdown } from '../../timed/api/countdown'
-import { CARD_COLLECTION_ID, markCollectionLevelComplete, EMPTY_CARD_COLLECTION_PROGRESS, type CardCollectionProgress } from '../../collections/api/cardCollection'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress, saveContentProgress } from '../../../shared/api/contentProgress'
 import { CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel, type CityCampaignProgress } from '../../cityAdventure/api/cityCampaign'
 import { recordTournamentRound, TOURNAMENT_PROGRESS_ID, type TournamentProgress } from '../../tournament/api/tournament'
 import {
@@ -55,23 +54,20 @@ const difficultyLabel = computed(() =>
 const currentMode = computed(() => game.activeSnapshot.value?.mode ?? (typeof route.query.mode === 'string' ? route.query.mode : 'classic'))
 const activeContentRoute = computed(() => {
   const id = currentContentId()
-  if (id === CARD_COLLECTION_ID) return '/collections'
   if (id === CITY_CAMPAIGN_PROGRESS_ID) return '/cities'
   if (id === TOURNAMENT_PROGRESS_ID) return '/tournament'
   return null
 })
 const modeLabel = computed(() => {
-  if (currentMode.value === 'daily') return 'Daily Challenge'
-  if (currentMode.value === 'timed') return 'Tantangan Waktu'
   const id = currentContentId()
-  if (id === CARD_COLLECTION_ID) return 'Koleksi Kartu'
   if (id === CITY_CAMPAIGN_PROGRESS_ID) return 'Petualangan Kota'
-  if (id === TOURNAMENT_PROGRESS_ID) return 'Turnamen Lokal'
+  if (id === TOURNAMENT_PROGRESS_ID) return 'Turnamen Berwaktu'
+  if (currentMode.value === 'daily') return 'Daily Challenge'
+  if (currentMode.value === 'timed') return 'Turnamen Berwaktu'
   return 'Classic'
 })
 const resultActionLabel = computed(() => {
   const id = currentContentId()
-  if (id === CARD_COLLECTION_ID) return 'Kembali ke Koleksi'
   if (id === CITY_CAMPAIGN_PROGRESS_ID) return 'Kembali ke Petualangan Kota'
   if (id === TOURNAMENT_PROGRESS_ID) return 'Lanjut di Turnamen'
   return 'Main puzzle baru'
@@ -135,7 +131,7 @@ async function confirmNewGame() {
     const mode = pendingRestartMode.value
     pendingRestartMode.value = null
     showRestartConfirm.value = false
-    void router.push(mode === 'daily' ? '/daily' : '/timed')
+    void router.push(mode === 'daily' ? '/daily' : '/tournament')
     return
   }
   resultDismissed.value = false
@@ -262,31 +258,43 @@ onMounted(async () => {
     return
   }
 
+function startCountdownTimer() {
+  if (countdownHandle !== null) {
+    clearInterval(countdownHandle)
+    countdownHandle = null
+  }
+  const active = game.activeSnapshot.value
+  if (!active || active.mode !== 'timed') return
+  countdownSeconds.value = active.remainingSeconds
+  countdownHandle = setInterval(() => {
+    if (game.isPausedByLifecycle.value || game.completed.value || countdownSeconds.value === null) return
+    countdownSeconds.value = tickCountdown(countdownSeconds.value)
+    const snapshot = game.activeSnapshot.value
+    if (!snapshot) return
+    snapshot.remainingSeconds = countdownSeconds.value
+    if (countdownSeconds.value === 0) {
+      snapshot.timedOut = true
+      game.completed.value = true
+      game.persistSnapshot()
+      void recordGameResult(snapshot, false).catch((cause: unknown) => {
+        game.storageWarning.value = toAppIpcError(
+          cause,
+          'Hasil waktu habis gagal dicatat.',
+        ).message
+      })
+    } else game.persistSnapshot()
+  }, 1000)
+}
+
   await game.restoreActiveGame(mode)
   if (mode === 'timed' && game.activeSnapshot.value) {
-    countdownSeconds.value = game.activeSnapshot.value.remainingSeconds
-    countdownHandle = setInterval(() => {
-      if (game.isPausedByLifecycle.value || game.completed.value || countdownSeconds.value === null) return
-      countdownSeconds.value = tickCountdown(countdownSeconds.value)
-      const snapshot = game.activeSnapshot.value
-      if (!snapshot) return
-      snapshot.remainingSeconds = countdownSeconds.value
-      if (countdownSeconds.value === 0) {
-        snapshot.timedOut = true
-        game.completed.value = true
-        game.persistSnapshot()
-        void recordGameResult(snapshot, false).catch((cause: unknown) => {
-          game.storageWarning.value = toAppIpcError(
-            cause,
-            'Hasil Tantangan Waktu gagal dicatat.',
-          ).message
-        })
-      } else game.persistSnapshot()
-    }, 1000)
+    startCountdownTimer()
   }
 
   const queryDifficulty = route.query.difficulty
   const querySeed = typeof route.query.seed === 'string' ? route.query.seed : undefined
+  const rawTimeLimit = typeof route.query.timeLimit === 'string' ? Number(route.query.timeLimit) : null
+  const queryTimeLimit = rawTimeLimit !== null && Number.isInteger(rawTimeLimit) && rawTimeLimit > 0 ? rawTimeLimit : null
   const autoStart = route.query.start === '1'
   const validOption = CLASSIC_DIFFICULTY_OPTIONS.find((item) => item.value === queryDifficulty)
   if (validOption) {
@@ -301,10 +309,11 @@ onMounted(async () => {
         const contentLevel = currentContentLevel()
         const seed = typeof route.query.seed === 'string' ? route.query.seed : undefined
         const query = contentId && contentItemId && contentLevel
-          ? { contentId, contentItemId, contentLevel: String(contentLevel), ...(seed ? { seed } : {}) }
+          ? { ...(mode === 'timed' ? { mode: 'timed' } : {}), contentId, contentItemId, contentLevel: String(contentLevel), ...(seed ? { seed } : {}) }
           : {}
         await router.replace({ path: '/classic', query })
-        await game.startNewGame(validOption.value, querySeed, contentId, contentItemId, contentLevel)
+        await game.startNewGame(validOption.value, querySeed, contentId, contentItemId, contentLevel, queryTimeLimit)
+        if (game.activeSnapshot.value?.mode === 'timed') startCountdownTimer()
         pendingDifficulty.value = null
         pendingSeed.value = undefined
       }
@@ -319,20 +328,17 @@ watch(() => game.completed.value, async (completed) => {
   }
   const snapshot = game.activeSnapshot.value
   const levelId = snapshot?.contentLevel
-  if (!snapshot || typeof levelId !== 'number' || !Number.isInteger(levelId) || snapshot.timedOut) return
+  if (!snapshot || typeof levelId !== 'number' || !Number.isInteger(levelId)) return
   try {
     if (snapshot.contentId === TOURNAMENT_PROGRESS_ID && snapshot.contentItemId) {
       const current = await loadContentProgress<TournamentProgress | null>(TOURNAMENT_PROGRESS_ID, null)
       if (!current || current.runId !== snapshot.contentItemId) return
-      const solved = !snapshot.abandoned && game.entries.value.every((value, index) => value === snapshot.solution[index])
+      const solved = !snapshot.abandoned && !snapshot.timedOut && game.entries.value.every((value, index) => value === snapshot.solution[index])
       await saveContentProgress(TOURNAMENT_PROGRESS_ID, recordTournamentRound(current, levelId, solved, game.elapsedSeconds.value, game.hintsUsed.value))
       return
     }
-    if (snapshot.abandoned) return
-    if (snapshot.contentId === CARD_COLLECTION_ID) {
-      const current = await loadContentProgress<CardCollectionProgress>(CARD_COLLECTION_ID, EMPTY_CARD_COLLECTION_PROGRESS)
-      await saveContentProgress(CARD_COLLECTION_ID, markCollectionLevelComplete(current, levelId))
-    } else if (snapshot.contentId === CITY_CAMPAIGN_PROGRESS_ID && snapshot.contentItemId) {
+    if (snapshot.abandoned || snapshot.timedOut) return
+    if (snapshot.contentId === CITY_CAMPAIGN_PROGRESS_ID && snapshot.contentItemId) {
       const current = await loadContentProgress<CityCampaignProgress | null>(CITY_CAMPAIGN_PROGRESS_ID, null)
       if (!current) return
       await saveContentProgress(CITY_CAMPAIGN_PROGRESS_ID, completeCityLevel(current, snapshot.contentItemId, levelId))
@@ -361,7 +367,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="classic-page">
+  <div class="classic-page" :class="{ 'is-playing': game.hasActiveGame.value && !game.completed.value }">
     <div v-if="restoreToast" class="restore-toast" role="status" aria-live="polite">
       <span class="toast-mark" aria-hidden="true">✓</span>
       <span>{{ restoreToast }}</span>
@@ -928,6 +934,16 @@ onBeforeUnmount(() => {
     flex-direction: column;
   }
 
+  .classic-page.is-playing {
+    justify-content: center;
+    justify-content: safe center;
+  }
+
+  .classic-page.is-playing .play-layout,
+  .classic-page.is-playing .board-column {
+    flex: 0 0 auto;
+  }
+
   .shortcuts-card,
   .side-panel.is-hidden-portrait {
     display: none;
@@ -947,7 +963,8 @@ onBeforeUnmount(() => {
     flex: 1;
     width: 100%;
     align-self: stretch;
-    justify-content: flex-start;
+    justify-content: center;
+    justify-content: safe center;
     gap: 0.65rem;
     padding: 0.25rem 0;
     border: 0;

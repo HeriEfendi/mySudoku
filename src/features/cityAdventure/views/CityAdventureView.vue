@@ -5,7 +5,8 @@ import { warmSeededClassicPuzzles } from '../../classic/api/classicGenerator'
 import FeatureShell from '../../../shared/ui/FeatureShell.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
-import { saveContentProgress } from '../../collections/api/contentProgress'
+import { saveContentProgress } from '../../../shared/api/contentProgress'
+import { cityIllustrationUrl } from '../api/cityArtwork'
 import CityIllustration from '../ui/CityIllustration.vue'
 import { CITY_STORIES, validateCityStories } from '../api/cityStories'
 import {
@@ -22,6 +23,7 @@ import { initializeCityCampaign } from '../api/cityCampaignStorage'
 const router = useRouter()
 const progress = ref<CityCampaignProgress | null>(null)
 const selectedCityId = ref('')
+const activeTab = ref<'map' | 'gallery'>('map')
 const error = ref('')
 const loading = ref(false)
 const canReset = ref(false)
@@ -38,6 +40,9 @@ const selectedCityProgress = computed(
 )
 const completedCitySet = computed(
   () => new Set(progress.value?.achievements.map((id) => id.replace(/^city-/, '')) ?? []),
+)
+const unlockedCards = computed(() =>
+  orderedCities.value.filter((city) => completedCitySet.value.has(city.id)),
 )
 const totalCompletedCities = computed(() => completedCitySet.value.size)
 const totalCitiesCount = computed(() => orderedCities.value.length || 50)
@@ -180,7 +185,7 @@ watch(
               'is-completed': completedCitySet.has(city.id),
             }"
             :disabled="!isCityUnlocked(index)"
-            @click="selectedCityId = city.id"
+            @click="selectedCityId = city.id; activeTab = 'map'"
           >
             <span class="city-index">{{ String(index + 1).padStart(2, '0') }}</span>
             <span class="city-name">{{ city.name }}</span>
@@ -204,7 +209,30 @@ watch(
         </div>
       </template>
 
-      <template v-if="selectedCity">
+      <div class="city-tabs" role="tablist" aria-label="Tampilan Petualangan Kota">
+        <button
+          type="button"
+          role="tab"
+          class="city-tab"
+          :class="{ 'is-active': activeTab === 'map' }"
+          :aria-selected="activeTab === 'map'"
+          @click="activeTab = 'map'"
+        >
+          Peta Level
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="city-tab"
+          :class="{ 'is-active': activeTab === 'gallery' }"
+          :aria-selected="activeTab === 'gallery'"
+          @click="activeTab = 'gallery'"
+        >
+          Galeri Kartu ({{ totalCompletedCities }}/{{ totalCitiesCount }})
+        </button>
+      </div>
+
+      <template v-if="activeTab === 'map' && selectedCity">
         <header class="city-detail__header">
           <div>
             <p class="eyebrow">{{ selectedCity.country }} · {{ selectedCity.continent }}</p>
@@ -236,7 +264,51 @@ watch(
           :interactive="true"
           @select-level="playLevel"
         />
+
+        <section
+          v-if="hasSelectedCityTrophy"
+          class="city-reward-card"
+          aria-label="Kartu kota terbuka"
+        >
+          <img
+            v-if="cityIllustrationUrl(selectedCity.id)"
+            :src="cityIllustrationUrl(selectedCity.id) ?? ''"
+            :alt="`${selectedCity.landmark}, ${selectedCity.name}`"
+            class="city-reward-card__img"
+          />
+          <div class="city-reward-card__body">
+            <p class="eyebrow">KARTU KOTA TERBUKA</p>
+            <h4>{{ selectedCity.landmark }}</h4>
+            <p>Kartu ilustrasi {{ selectedCity.name }} ({{ selectedCity.country }}) telah masuk ke Galeri Kartu.</p>
+          </div>
+        </section>
       </template>
+
+      <section v-else-if="activeTab === 'gallery'" class="city-gallery" aria-label="Galeri Kartu Kota">
+        <p v-if="unlockedCards.length === 0" class="empty-note">
+          Selesaikan seluruh 50 level di sebuah kota untuk membuka kartu ilustrasinya ke galeri.
+        </p>
+        <div v-else class="city-gallery__grid">
+          <button
+            v-for="city in unlockedCards"
+            :key="city.id"
+            type="button"
+            class="city-gallery-card"
+            @click="selectedCityId = city.id; activeTab = 'map'"
+          >
+            <img
+              v-if="cityIllustrationUrl(city.id)"
+              :src="cityIllustrationUrl(city.id) ?? ''"
+              :alt="`${city.landmark}, ${city.name}`"
+            />
+            <div class="city-gallery-card__meta">
+              <p class="eyebrow">{{ city.country }}</p>
+              <h4>{{ city.name }}</h4>
+              <p>{{ city.landmark }}</p>
+            </div>
+          </button>
+        </div>
+      </section>
     </FeatureShell>
   </main>
 </template>
@@ -345,6 +417,100 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+}
+
+.city-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.city-tab {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.city-tab.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+
+.city-reward-card {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.85rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.city-reward-card__img {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+.city-reward-card__body h4,
+.city-gallery-card__meta h4 {
+  margin: 0.15rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.city-reward-card__body p,
+.city-gallery-card__meta p {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.city-gallery__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.85rem;
+}
+
+.city-gallery-card {
+  display: grid;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  text-align: left;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.city-gallery-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-accent);
+}
+
+.city-gallery-card img {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+}
+
+.city-gallery-card__meta {
+  padding: 0.7rem 0.8rem;
+}
+
+@media (max-width: 560px) {
+  .city-reward-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 760px) {

@@ -1,4 +1,4 @@
-import { invokeCommand } from '../../../shared/api/ipcError'
+import { invokeCommand } from './ipcError'
 
 export async function loadContentProgress<T>(contentId: string, fallback: T): Promise<T> {
   const serialized = await invokeCommand<string | null>(

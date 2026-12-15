@@ -12,13 +12,15 @@ import {
   warmSeededClassicPuzzles,
   type ClassicDifficulty,
 } from '../../classic/api/classicGenerator'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress, saveContentProgress } from '../../../shared/api/contentProgress'
 import { loadActiveGame } from '../../classic/api/gameStorage'
 import {
   createTournamentProgress,
+  DEFAULT_TOURNAMENT_ROUND_SECONDS,
   isValidTournamentProgress,
   nextTournamentRound,
   TOURNAMENT_PROGRESS_ID,
+  TOURNAMENT_TIME_OPTIONS,
   tournamentMedal,
   tournamentTotal,
   type TournamentProgress,
@@ -26,6 +28,7 @@ import {
 
 const router = useRouter()
 const difficulty = ref<ClassicDifficulty>('easy')
+const roundTimeSeconds = ref<number>(DEFAULT_TOURNAMENT_ROUND_SECONDS)
 const progress = ref<TournamentProgress | null>(null)
 const error = ref('')
 const loading = ref(false)
@@ -39,6 +42,13 @@ const activeDifficultyLabel = computed(() =>
     (progress.value && nextRound.value !== null
       ? progress.value.difficulty
       : difficulty.value) as ClassicDifficulty,
+  ),
+)
+const activeRoundMinutes = computed(() =>
+  Math.round(
+    ((progress.value && nextRound.value !== null
+      ? (progress.value.roundTimeSeconds ?? DEFAULT_TOURNAMENT_ROUND_SECONDS)
+      : roundTimeSeconds.value) / 60),
   ),
 )
 
@@ -79,7 +89,7 @@ async function startNew() {
   error.value = ''
   try {
     const seed = String(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1)
-    const run = createTournamentProgress(seed, difficulty.value)
+    const run = createTournamentProgress(seed, difficulty.value, roundTimeSeconds.value)
     await persist(run)
     const remainingTargets = run.roundSeeds
       .slice(1)
@@ -96,9 +106,12 @@ async function startNew() {
 async function openRound(run: TournamentProgress, round: number) {
   const seed = run.roundSeeds[round - 1]
   if (!seed) return
+  const timeLimit = run.roundTimeSeconds ?? DEFAULT_TOURNAMENT_ROUND_SECONDS
   await router.push({
     path: '/classic',
     query: {
+      mode: 'timed',
+      timeLimit: String(timeLimit),
       start: '1',
       difficulty: run.difficulty,
       seed,
@@ -114,7 +127,7 @@ async function continueRun() {
   const round = nextRound.value
   if (!run || round === null) return
   try {
-    const active = await loadActiveGame('classic')
+    const active = await loadActiveGame('timed')
     if (
       active &&
       !active.completed &&
@@ -125,6 +138,7 @@ async function continueRun() {
       await router.push({
         path: '/classic',
         query: {
+          mode: 'timed',
           contentId: TOURNAMENT_PROGRESS_ID,
           contentItemId: run.runId,
           contentLevel: String(round),
@@ -162,10 +176,10 @@ onMounted(load)
     />
 
     <FeatureShell
-      eyebrow="TURNAMEN LOKAL · OFFLINE"
-      title="Tiga Ronde, Satu Skor"
-      aria-label="Turnamen Lokal"
-      panel-aria-label="Pengaturan dan Progres Turnamen"
+      eyebrow="TURNAMEN BERWAKTU · OFFLINE"
+      title="Tiga Ronde Berbatas Waktu"
+      aria-label="Turnamen Berwaktu"
+      panel-aria-label="Pengaturan dan Progres Turnamen Berwaktu"
     >
       <template #hero>
         <div class="feature-stage">
@@ -196,7 +210,7 @@ onMounted(load)
         <dl class="feature-summary-grid">
           <div>
             <dt>Kesulitan</dt>
-            <dd>{{ activeDifficultyLabel }}</dd>
+            <dd>{{ activeDifficultyLabel }} · {{ activeRoundMinutes }}m</dd>
           </div>
           <div>
             <dt>Total Skor</dt>
@@ -206,6 +220,23 @@ onMounted(load)
       </template>
 
       <div v-if="!progress || nextRound === null" class="feature-config-group">
+        <h3>Batas Waktu per Ronde</h3>
+        <div class="choice-grid" role="radiogroup" aria-label="Batas waktu per ronde">
+          <button
+            v-for="option in TOURNAMENT_TIME_OPTIONS"
+            :key="option.seconds"
+            type="button"
+            role="radio"
+            class="choice-option"
+            :class="{ 'is-selected': roundTimeSeconds === option.seconds }"
+            :aria-checked="roundTimeSeconds === option.seconds"
+            @click="roundTimeSeconds = option.seconds"
+          >
+            <span class="choice-label">{{ option.label }}</span>
+            <small class="choice-hint">{{ option.hint }}</small>
+          </button>
+        </div>
+
         <h3>Pilih Tingkat Turnamen</h3>
         <DifficultyPicker
           v-model="difficulty"
@@ -225,7 +256,7 @@ onMounted(load)
       <div v-else class="feature-config-group">
         <h3>Turnamen Berjalan</h3>
         <p class="running-meta">
-          Ronde {{ nextRound }} dari 3 · Tingkat {{ activeDifficultyLabel }}
+          Ronde {{ nextRound }} dari 3 · Tingkat {{ activeDifficultyLabel }} · {{ activeRoundMinutes }} menit/ronde
         </p>
         <button class="primary-button feature-panel__cta" type="button" @click="continueRun">
           Lanjutkan ronde {{ nextRound }}

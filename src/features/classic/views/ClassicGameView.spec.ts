@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { isTauri } from '@tauri-apps/api/core'
 import { AppIpcError } from '../../../shared/api/ipcError'
 import { recordGameResult } from '../../timed/api/timedChallenge'
-import { loadContentProgress, saveContentProgress } from '../../collections/api/contentProgress'
+import { loadContentProgress, saveContentProgress } from '../../../shared/api/contentProgress'
 import { CITY_STORIES } from '../../cityAdventure/api/cityStories'
 import { createEmptyCityCampaign } from '../../cityAdventure/api/cityCampaign'
 import { CITY_CAMPAIGN_PROGRESS_ID } from '../../cityAdventure/api/cityCampaign'
@@ -49,7 +49,7 @@ vi.mock('../api/gameStorage', async (importOriginal) => {
   }
 })
 vi.mock('../../timed/api/timedChallenge', () => ({ recordGameResult: vi.fn<typeof recordGameResult>() }))
-vi.mock('../../collections/api/contentProgress', () => ({
+vi.mock('../../../shared/api/contentProgress', () => ({
   loadContentProgress: vi.fn<typeof loadContentProgress>(),
   saveContentProgress: vi.fn<typeof saveContentProgress>(),
 }))
@@ -333,17 +333,6 @@ describe('ClassicGameView', () => {
     expect(saveActiveGame).toHaveBeenCalledWith(expect.objectContaining({ completed: true, timedOut: false }))
     expect(recordClassicCompletion).not.toHaveBeenCalled()
     expect(recordGameResult).not.toHaveBeenCalled()
-  })
-
-  it('records a completed Collection Kartu level locally after winning its puzzle', async () => {
-    const wrapper = await mountClassicView({ collection: 'collection-geometri-v1', collectionLevel: '3', seed: '31', start: '1', difficulty: 'easy' })
-    await flushPromises()
-    await wrapper.get('[data-cell-index="2"]').trigger('click')
-    await wrapper.get('[aria-label^="Angka 4,"]').trigger('click')
-    await wrapper.get('[data-cell-index="3"]').trigger('click')
-    await wrapper.get('[aria-label^="Angka 6,"]').trigger('click')
-    await flushPromises()
-    expect(saveContentProgress).toHaveBeenCalledWith('collection-geometri-v1', { completedLevels: [3] })
   })
 
   it('records a completed Petualangan Kota level and unlockable image progress locally', async () => {

@@ -156,6 +156,8 @@ jobs:
       - run: npm ci
       - name: Initialize Tauri Android project
         run: npm run tauri:android:init
+      - name: Configure Android icons and immersive fullscreen
+        run: bash .github/scripts/configure-android-project.sh
       - name: Build Android APK
         shell: bash
         run: |
