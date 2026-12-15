@@ -193,6 +193,12 @@ Checklist kerja yang diturunkan dari [PRD.md](./PRD.md). PRD adalah sumber keben
 - [x] Catat versi OS minimum, toolchain, format installer, dan batasan fitur per platform. *(Tercatat pada tabel platform di [README.md](./README.md).)*
 - [x] Dokumentasikan di README perintah development, test, build Android/Windows/Linux/macOS, lokasi data, serta prosedur reset. *(Didokumentasikan lengkap di [README.md](./README.md).)*
 
+## Tahap 6 — Variasi Sudoku Tambahan (Backlog)
+
+- [ ] **Sudoku X (Diagonal Sudoku):** tambahkan aturan 2 diagonal utama di domain/solver/generator Rust, sorotan diagonal pada `SudokuBoard.vue`, serta pintu mode & statistik lokal.
+- [ ] **Hyper Sudoku (Windoku):** tambahkan aturan 4 sub-grid 3×3 tambahan di domain/solver/generator Rust, arsiran 4 region pada `SudokuBoard.vue`, serta pintu mode & statistik lokal.
+- [ ] **Kandidat lanjutan (opsional):** evaluasi penambahan Thermo Sudoku, Kropki Sudoku, Sandwich Sudoku, Anti-Knight, Odd-Even, Little Killer, atau Jigsaw Sudoku setelah Sudoku X dan Hyper Sudoku selesai.
+
 ## Verifikasi lintas fitur sebelum menyatakan produk selesai
 
 - [ ] **Mode dan generator:** Classic enam level dan Killer empat level; generasi on-demand, valid, solusi unik, rating sesuai solver, seed dapat direproduksi, dan tidak ada penurunan level diam-diam.
