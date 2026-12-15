@@ -348,3 +348,9 @@ Perbarui bagian ini di akhir sesi kerja. Jika banyak item berubah, tulis ringkas
 - **Langkah berikutnya:** uji visual pada jendela mobile/portrait (320 px ke atas) dan lanjutkan verifikasi toolchain Rust yang masih terbuka dari sesi sebelumnya.
 - **Hambatan:** belum ada smoke test visual interaktif pada runtime Tauri/Android pada sesi ini.
 - **File berubah:** `src/shared/ui/NumberPad.vue`, `src/shared/ui/NumberPad.spec.ts`, `src/features/classic/views/ClassicGameView.vue`, `src/features/classic/views/ClassicGameView.spec.ts`, `src/features/killer/views/KillerGameView.vue`, `src/features/killer/views/KillerGameView.spec.ts`, `IMPLEMENTATION_CHECKLIST.md`.
+
+### Rencana Tahap Berikutnya — Variasi Sudoku Baru (2026-12-15)
+- **Prioritas awal (siap dikerjakan berikutnya):**
+  1. **Sudoku X (Diagonal Sudoku):** Aturan Classic + kedua diagonal utama (kiri-atas ke kanan-bawah & kanan-atas ke kiri-bawah) wajib berisi angka 1–9 tanpa berulang; tambahkan sorotan/penanda diagonal di `SudokuBoard.vue` dan constraint diagonal pada solver/generator Rust.
+  2. **Hyper Sudoku (Windoku):** Aturan Classic + 4 kotak tambahan 3×3 di bagian dalam grid (arsiran berbeda) yang masing-masing wajib berisi angka 1–9 tanpa berulang; tambahkan region visual di `SudokuBoard.vue` dan constraint 4 sub-grid pada solver/generator Rust.
+- **Kandidat lanjutan (opsional setelah Sudoku X & Hyper Sudoku):** Thermo Sudoku, Kropki Sudoku, Sandwich Sudoku, Anti-Knight, Odd-Even, Little Killer, dan Jigsaw Sudoku.
