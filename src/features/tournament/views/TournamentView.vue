@@ -3,6 +3,7 @@ import { isTauri } from '@tauri-apps/api/core'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toAppIpcError } from '../../../shared/api/ipcError'
+import FeatureShell from '../../../shared/ui/FeatureShell.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import DifficultyPicker from '../../../shared/ui/DifficultyPicker.vue'
 import {
@@ -151,7 +152,7 @@ onMounted(load)
 </script>
 
 <template>
-  <main class="tournament-page">
+  <main class="page-stack">
     <StatusBanner
       v-if="error"
       kind="error"
@@ -160,22 +161,22 @@ onMounted(load)
       @action="resetTournament"
     />
 
-    <section class="tournament-shell" aria-label="Turnamen Lokal">
-      <aside class="tournament-hero" aria-label="Ringkasan Turnamen">
-        <div class="tournament-hero__header">
-          <p class="tournament-hero__eyebrow">TURNAMEN LOKAL · OFFLINE</p>
-          <h2>Tiga Ronde, Satu Skor</h2>
-        </div>
-
-        <div class="tournament-stage">
-          <div class="tournament-glow" aria-hidden="true" />
-          <div class="tournament-emblem" aria-hidden="true">
+    <FeatureShell
+      eyebrow="TURNAMEN LOKAL · OFFLINE"
+      title="Tiga Ronde, Satu Skor"
+      aria-label="Turnamen Lokal"
+      panel-aria-label="Pengaturan dan Progres Turnamen"
+    >
+      <template #hero>
+        <div class="feature-stage">
+          <div class="feature-glow" aria-hidden="true" />
+          <div class="feature-emblem" aria-hidden="true">
             <span v-if="nextRound === null && progress" class="emblem-medal">
               {{ medal === 'gold' ? '🏅' : medal === 'silver' ? '🥈' : medal === 'bronze' ? '🥉' : '◇' }}
             </span>
             <span v-else class="emblem-medal">♜</span>
           </div>
-          <p class="tournament-stage__status">
+          <p class="tournament-status">
             <template v-if="progress && nextRound !== null">
               Ronde {{ nextRound }} dari 3 sedang berjalan
             </template>
@@ -189,8 +190,10 @@ onMounted(load)
             <template v-else>Siap memulai 3 ronde</template>
           </p>
         </div>
+      </template>
 
-        <dl class="tournament-summary-grid">
+      <template #hero-footer>
+        <dl class="feature-summary-grid">
           <div>
             <dt>Kesulitan</dt>
             <dd>{{ activeDifficultyLabel }}</dd>
@@ -200,208 +203,83 @@ onMounted(load)
             <dd>{{ total }} / 4500</dd>
           </div>
         </dl>
-      </aside>
+      </template>
 
-      <section class="tournament-panel" aria-label="Pengaturan dan Progres Turnamen">
-        <div v-if="!progress || nextRound === null" class="config-group">
-          <h3>Pilih Tingkat Turnamen</h3>
-          <DifficultyPicker
-            v-model="difficulty"
-            :options="CLASSIC_DIFFICULTY_OPTIONS"
-            aria-label="Tingkat Turnamen"
-          />
-          <button class="primary-button action-button" type="button" :disabled="loading" @click="startNew">
-            {{ loading ? 'Menyiapkan…' : progress ? 'Mulai turnamen baru' : 'Mulai turnamen' }}
-          </button>
-        </div>
+      <div v-if="!progress || nextRound === null" class="feature-config-group">
+        <h3>Pilih Tingkat Turnamen</h3>
+        <DifficultyPicker
+          v-model="difficulty"
+          :options="CLASSIC_DIFFICULTY_OPTIONS"
+          aria-label="Tingkat Turnamen"
+        />
+        <button
+          class="primary-button feature-panel__cta"
+          type="button"
+          :disabled="loading"
+          @click="startNew"
+        >
+          {{ loading ? 'Menyiapkan…' : progress ? 'Mulai turnamen baru' : 'Mulai turnamen' }}
+        </button>
+      </div>
 
-        <div v-else class="config-group">
-          <h3>Turnamen Berjalan</h3>
-          <p class="running-meta">
-            Ronde {{ nextRound }} dari 3 · Tingkat {{ activeDifficultyLabel }}
-          </p>
-          <button class="primary-button action-button" type="button" @click="continueRun">
-            Lanjutkan ronde {{ nextRound }}
-          </button>
-        </div>
+      <div v-else class="feature-config-group">
+        <h3>Turnamen Berjalan</h3>
+        <p class="running-meta">
+          Ronde {{ nextRound }} dari 3 · Tingkat {{ activeDifficultyLabel }}
+        </p>
+        <button class="primary-button feature-panel__cta" type="button" @click="continueRun">
+          Lanjutkan ronde {{ nextRound }}
+        </button>
+      </div>
 
-        <section v-if="progress" class="round-grid" aria-label="Hasil ronde">
-          <article
-            v-for="(result, index) in progress.results"
-            :key="index"
-            class="round-card"
-            :class="{ 'is-done': !!result }"
-          >
-            <strong>Ronde {{ index + 1 }}</strong>
-            <template v-if="result">
-              <span>{{ result.solved ? 'Selesai' : 'Tidak selesai' }}</span>
-              <b>{{ result.score }} poin</b>
-            </template>
-            <span v-else>Belum dimainkan</span>
-          </article>
-        </section>
-
-        <section v-if="nextRound === null && progress" class="medal-result" aria-live="polite">
-          <span class="medal-icon" aria-hidden="true">
-            {{ medal === 'gold' ? '🏅' : medal === 'silver' ? '🥈' : medal === 'bronze' ? '🥉' : '◇' }}
-          </span>
-          <div>
-            <h3>
-              {{
-                medal
-                  ? `Medali ${medal === 'gold' ? 'Emas' : medal === 'silver' ? 'Perak' : 'Perunggu'}`
-                  : 'Turnamen selesai'
-              }}
-            </h3>
-            <p>Total skor: <strong>{{ total }} / 4500</strong></p>
-          </div>
-        </section>
-
-        <details class="score-rules">
-          <summary>Aturan skor dan medali</summary>
-          <p>
-            Ronde selesai: 1.000 poin + bonus waktu maksimal 500 (berkurang 1 tiap 30 detik) − 100
-            poin per petunjuk. Ronde tidak selesai bernilai 0. Bronze mulai 1.800, Silver 3.000,
-            Gold 4.200 poin.
-          </p>
-        </details>
+      <section v-if="progress" class="round-grid" aria-label="Hasil ronde">
+        <article
+          v-for="(result, index) in progress.results"
+          :key="index"
+          class="round-card"
+          :class="{ 'is-done': !!result }"
+        >
+          <strong>Ronde {{ index + 1 }}</strong>
+          <template v-if="result">
+            <span>{{ result.solved ? 'Selesai' : 'Tidak selesai' }}</span>
+            <b>{{ result.score }} poin</b>
+          </template>
+          <span v-else>Belum dimainkan</span>
+        </article>
       </section>
-    </section>
+
+      <section v-if="nextRound === null && progress" class="medal-result" aria-live="polite">
+        <span class="medal-icon" aria-hidden="true">
+          {{ medal === 'gold' ? '🏅' : medal === 'silver' ? '🥈' : medal === 'bronze' ? '🥉' : '◇' }}
+        </span>
+        <div>
+          <h3>
+            {{
+              medal
+                ? `Medali ${medal === 'gold' ? 'Emas' : medal === 'silver' ? 'Perak' : 'Perunggu'}`
+                : 'Turnamen selesai'
+            }}
+          </h3>
+          <p>Total skor: <strong>{{ total }} / 4500</strong></p>
+        </div>
+      </section>
+
+      <details class="score-rules">
+        <summary>Aturan skor dan medali</summary>
+        <p>
+          Ronde selesai: 1.000 poin + bonus waktu maksimal 500 (berkurang 1 tiap 30 detik) − 100
+          poin per petunjuk. Ronde tidak selesai bernilai 0. Bronze mulai 1.800, Silver 3.000,
+          Gold 4.200 poin.
+        </p>
+      </details>
+    </FeatureShell>
   </main>
 </template>
 
 <style scoped>
-.tournament-page {
-  display: grid;
-  gap: 1rem;
-}
-
-.tournament-shell {
-  display: grid;
-  grid-template-columns: minmax(16rem, 0.95fr) minmax(20rem, 1.35fr);
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.tournament-hero {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  padding: clamp(1.25rem, 3vw, 1.75rem);
-  background: linear-gradient(155deg, #165f5a 0%, #0f3f45 60%, #132c33 100%);
-  color: #f3faf8;
-}
-
-.tournament-hero__eyebrow {
-  margin: 0 0 0.25rem;
-  color: rgb(220 239 235 / 78%);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.tournament-hero__header h2 {
-  margin: 0;
-  font-size: clamp(1.35rem, 2.5vw, 1.65rem);
-}
-
-.tournament-stage {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 0.65rem;
-  padding: 0.5rem 0;
-  text-align: center;
-}
-
-.tournament-glow {
-  position: absolute;
-  top: 44%;
-  left: 50%;
-  width: 8.5rem;
-  height: 8.5rem;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgb(132 208 192 / 26%) 0%, transparent 72%);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.tournament-emblem {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 6rem;
-  height: 6rem;
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 10%);
-}
-
-.emblem-medal {
-  font-size: 2.75rem;
-  line-height: 1;
-}
-
-.tournament-stage__status {
-  margin: 0;
-  color: rgb(237 244 242 / 90%);
-  font-size: 0.88rem;
-  font-weight: 600;
-}
-
-.tournament-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 0;
-  padding-top: 0.9rem;
-  border-top: 1px solid rgb(255 255 255 / 16%);
-  text-align: center;
-}
-
-.tournament-summary-grid dt {
-  color: rgb(220 239 235 / 72%);
-  font-size: 0.72rem;
-}
-
-.tournament-summary-grid dd {
-  margin: 0.15rem 0 0;
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.tournament-panel {
-  display: grid;
-  gap: 1rem;
-  align-content: start;
-  padding: clamp(1.15rem, 3vw, 1.65rem);
-}
-
-.config-group {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.config-group h3 {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 750;
-}
-
-.running-meta {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.9rem;
-}
-
-.action-button {
-  width: 100%;
-  min-height: 2.85rem;
-}
+.emblem-medal { font-size: 2.75rem; line-height: 1; }
+.tournament-status { margin: 0; color: rgb(237 244 242 / 90%); font-size: 0.88rem; font-weight: 600; }
+.running-meta { margin: 0; color: var(--color-ink-muted); font-size: 0.9rem; }
 
 .round-grid {
   display: grid;
@@ -419,18 +297,9 @@ onMounted(load)
   font-size: 0.85rem;
 }
 
-.round-card.is-done {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-}
-
-.round-card span {
-  color: var(--color-ink-muted);
-}
-
-.round-card b {
-  color: var(--color-accent);
-}
+.round-card.is-done { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.round-card span { color: var(--color-ink-muted); }
+.round-card b { color: var(--color-accent); }
 
 .medal-result {
   display: flex;
@@ -442,20 +311,9 @@ onMounted(load)
   background: var(--color-accent-soft);
 }
 
-.medal-icon {
-  font-size: 2.4rem;
-  line-height: 1;
-}
-
-.medal-result h3 {
-  margin: 0;
-}
-
-.medal-result p {
-  margin: 0.2rem 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.88rem;
-}
+.medal-icon { font-size: 2.4rem; line-height: 1; }
+.medal-result h3 { margin: 0; }
+.medal-result p { margin: 0.2rem 0 0; color: var(--color-ink-muted); font-size: 0.88rem; }
 
 .score-rules {
   padding-top: 0.5rem;
@@ -464,25 +322,10 @@ onMounted(load)
   font-size: 0.85rem;
 }
 
-.score-rules summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.score-rules p {
-  margin: 0.5rem 0 0;
-  line-height: 1.45;
-}
-
-@media (max-width: 760px) {
-  .tournament-shell {
-    grid-template-columns: 1fr;
-  }
-}
+.score-rules summary { cursor: pointer; font-weight: 600; }
+.score-rules p { margin: 0.5rem 0 0; line-height: 1.45; }
 
 @media (max-width: 560px) {
-  .round-grid {
-    grid-template-columns: 1fr;
-  }
+  .round-grid { grid-template-columns: 1fr; }
 }
 </style>

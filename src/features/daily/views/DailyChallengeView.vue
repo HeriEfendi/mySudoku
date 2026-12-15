@@ -2,6 +2,7 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import FeatureShell from '../../../shared/ui/FeatureShell.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { formatDuration } from '../../../shared/timer/formatDuration'
 import { toAppIpcError } from '../../../shared/api/ipcError'
@@ -179,22 +180,19 @@ onMounted(refresh)
 </script>
 
 <template>
-  <main class="daily-page">
+  <main class="page-stack">
     <StatusBanner v-if="error" kind="error" :message="error" />
 
-    <section class="daily-shell" aria-label="Tantangan Harian">
-      <aside
-        class="trophy-panel"
-        :class="{ 'trophy-panel--unlocked': isMonthComplete }"
-        aria-label="Status Piala Bulanan"
-      >
-        <div class="trophy-panel__header">
-          <p class="trophy-panel__eyebrow">TANTANGAN HARIAN · OFFLINE</p>
-          <h2>Tantangan Harian</h2>
-        </div>
-
-        <div class="trophy-stage">
-          <div class="trophy-glow" aria-hidden="true" />
+    <FeatureShell
+      eyebrow="TANTANGAN HARIAN · OFFLINE"
+      title="Tantangan Harian"
+      hero-aria-label="Status Piala Bulanan"
+      panel-aria-label="Kalender Tantangan Harian"
+      :unlocked="isMonthComplete"
+    >
+      <template #hero>
+        <div class="feature-stage">
+          <div class="feature-glow" aria-hidden="true" />
           <svg
             v-if="isMonthComplete"
             class="trophy-svg trophy-svg--unlocked"
@@ -415,20 +413,22 @@ onMounted(refresh)
             Piala {{ monthLabel }} Diraih!
           </p>
 
-          <div class="month-progress" aria-label="Progres bulan ini">
-            <div class="month-progress__bar">
+          <div class="feature-progress" aria-label="Progres bulan ini">
+            <div class="feature-progress__bar">
               <div
-                class="month-progress__fill"
+                class="feature-progress__fill"
                 :style="{ width: `${monthProgressPercent}%` }"
               />
             </div>
-            <span class="month-progress__label">
+            <span class="feature-progress__label">
               ★ {{ monthCompletedCount }} / {{ daysInViewMonth }} bintang
             </span>
           </div>
         </div>
+      </template>
 
-        <dl v-if="summary" class="streak-grid">
+      <template v-if="summary" #hero-footer>
+        <dl class="feature-summary-grid feature-summary-grid--3">
           <div>
             <dt>Rangkaian</dt>
             <dd>{{ summary.currentStreak }} hari</dd>
@@ -442,10 +442,9 @@ onMounted(refresh)
             <dd>{{ summary.totalCompleted }}</dd>
           </div>
         </dl>
-      </aside>
+      </template>
 
-      <section class="calendar-panel" aria-label="Kalender Tantangan Harian">
-        <header class="calendar-header">
+      <header class="calendar-header">
           <button
             class="nav-circle-button"
             type="button"
@@ -532,8 +531,8 @@ onMounted(refresh)
           </button>
         </div>
 
-        <footer class="calendar-footer">
-          <p class="selected-meta">
+        <footer class="feature-panel__footer">
+          <p class="feature-panel__meta">
             <strong>{{ selectedDayInfo.formattedDate }}</strong>
             <span aria-hidden="true"> · </span>
             <template v-if="selectedDayInfo.entry?.completed">
@@ -547,7 +546,7 @@ onMounted(refresh)
           </p>
 
           <button
-            class="primary-button play-button"
+            class="primary-button feature-panel__cta play-button"
             type="button"
             :disabled="!!busyDate || !selectedDate || selectedDayInfo.isFuture"
             @click="play(selectedDate)"
@@ -555,80 +554,11 @@ onMounted(refresh)
             {{ playButtonLabel }}
           </button>
         </footer>
-      </section>
-    </section>
+    </FeatureShell>
   </main>
 </template>
 
 <style scoped>
-.daily-page {
-  display: grid;
-  gap: 1rem;
-}
-
-.daily-shell {
-  display: grid;
-  grid-template-columns: minmax(16rem, 1fr) minmax(20rem, 1.35fr);
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.trophy-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  padding: clamp(1.25rem, 3vw, 1.75rem);
-  background: linear-gradient(155deg, #165f5a 0%, #0f3f45 60%, #132c33 100%);
-  color: #f3faf8;
-}
-
-.trophy-panel--unlocked {
-  background: linear-gradient(155deg, #196e66 0%, #154d4e 55%, #1d393d 100%);
-}
-
-.trophy-panel__header h2 {
-  margin: 0;
-  font-size: clamp(1.35rem, 2.5vw, 1.65rem);
-}
-
-.trophy-panel__eyebrow {
-  margin: 0 0 0.25rem;
-  color: rgb(220 239 235 / 78%);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.trophy-stage {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  text-align: center;
-}
-
-.trophy-glow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 9.5rem;
-  height: 9.5rem;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgb(132 208 192 / 28%) 0%, transparent 72%);
-  transform: translate(-50%, -62%);
-  pointer-events: none;
-}
-
-.trophy-panel--unlocked .trophy-glow {
-  background: radial-gradient(circle, rgb(251 191 36 / 36%) 0%, transparent 72%);
-}
-
 .trophy-svg {
   position: relative;
   width: 9.5rem;
@@ -644,70 +574,10 @@ onMounted(refresh)
 .trophy-status {
   margin: 0;
   max-width: 24ch;
-  color: rgb(237 244 242 / 86%);
-  font-size: 0.88rem;
-  line-height: 1.4;
-}
-
-.trophy-status--unlocked {
   color: #fde68a;
+  font-size: 0.88rem;
   font-weight: 700;
-}
-
-.month-progress {
-  display: grid;
-  gap: 0.35rem;
-  width: 100%;
-  max-width: 15rem;
-}
-
-.month-progress__bar {
-  height: 0.45rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 18%);
-}
-
-.month-progress__fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #84d0c0, #fbbf24);
-  transition: width 0.25s ease;
-}
-
-.month-progress__label {
-  color: rgb(237 244 242 / 90%);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.streak-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 0;
-  padding-top: 0.9rem;
-  border-top: 1px solid rgb(255 255 255 / 16%);
-  text-align: center;
-}
-
-.streak-grid dt {
-  color: rgb(220 239 235 / 72%);
-  font-size: 0.72rem;
-}
-
-.streak-grid dd {
-  margin: 0.15rem 0 0;
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.calendar-panel {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: clamp(1.15rem, 3vw, 1.65rem);
+  line-height: 1.4;
 }
 
 .calendar-header {
@@ -858,34 +728,5 @@ onMounted(refresh)
 
 .day-cell__badge--progress {
   color: var(--color-selected-ring);
-}
-
-.calendar-footer {
-  display: grid;
-  gap: 0.75rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--color-line);
-}
-
-.selected-meta {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.86rem;
-  text-align: center;
-}
-
-.selected-meta strong {
-  color: var(--color-ink);
-}
-
-.play-button {
-  width: 100%;
-  min-height: 2.85rem;
-}
-
-@media (max-width: 760px) {
-  .daily-shell {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

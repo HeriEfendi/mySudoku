@@ -2,6 +2,7 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import FeatureShell from '../../../shared/ui/FeatureShell.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import {
@@ -81,7 +82,7 @@ function play(levelId: number, difficulty: string) {
 </script>
 
 <template>
-  <main class="collection-page">
+  <main class="page-stack">
     <StatusBanner
       v-if="error"
       kind="error"
@@ -90,14 +91,15 @@ function play(levelId: number, difficulty: string) {
       @action="resetProgress"
     />
 
-    <section class="collection-shell" aria-label="Koleksi Kartu">
-      <aside class="collection-hero" :class="{ 'is-unlocked': unlocked }" aria-label="Ringkasan Koleksi">
-        <div class="collection-hero__header">
-          <p class="collection-hero__eyebrow">KOLEKSI KARTU · OFFLINE</p>
-          <h2>Geometri Kecil</h2>
-        </div>
-
-        <div class="collection-stage">
+    <FeatureShell
+      eyebrow="KOLEKSI KARTU · OFFLINE"
+      title="Geometri Kecil"
+      aria-label="Koleksi Kartu"
+      panel-aria-label="Daftar level koleksi"
+      :unlocked="unlocked"
+    >
+      <template #hero>
+        <div class="feature-stage">
           <div class="collection-art" aria-hidden="true">
             <svg viewBox="0 0 160 120">
               <path d="M20 93 50 39l17 30 18-42 55 66Z" />
@@ -106,111 +108,67 @@ function play(levelId: number, difficulty: string) {
             </svg>
           </div>
 
-          <div class="collection-progress" aria-label="Progres koleksi">
-            <div class="collection-progress__bar">
-              <div class="collection-progress__fill" :style="{ width: `${progressPercent}%` }" />
+          <div class="feature-progress" aria-label="Progres koleksi">
+            <div class="feature-progress__bar">
+              <div class="feature-progress__fill" :style="{ width: `${progressPercent}%` }" />
             </div>
-            <span class="collection-progress__label">
+            <span class="feature-progress__label">
               ★ {{ completeCount }} / {{ totalCount }} selesai
             </span>
           </div>
         </div>
+      </template>
 
-        <p class="collection-hero__desc">
+      <template #hero-footer>
+        <p class="collection-desc">
           Sepuluh puzzle orisinal bertema pola dan bentuk untuk membuka kartu ilustrasi.
         </p>
-      </aside>
+      </template>
 
-      <section class="collection-panel" aria-label="Daftar level koleksi">
-        <div class="level-grid" aria-label="Level koleksi">
-          <article
-            v-for="level in CARD_COLLECTION_LEVELS"
-            :key="level.id"
-            class="level-card"
-            :class="{ 'is-completed': progress.completedLevels.includes(level.id) }"
+      <div class="level-grid" aria-label="Level koleksi">
+        <article
+          v-for="level in CARD_COLLECTION_LEVELS"
+          :key="level.id"
+          class="level-card"
+          :class="{ 'is-completed': progress.completedLevels.includes(level.id) }"
+        >
+          <span class="level-number">{{ String(level.id).padStart(2, '0') }}</span>
+          <div class="level-meta">
+            <h3>{{ level.title }}</h3>
+            <p>{{ level.difficulty }}</p>
+          </div>
+          <span
+            v-if="progress.completedLevels.includes(level.id)"
+            class="level-status"
+            aria-label="Selesai"
           >
-            <span class="level-number">{{ String(level.id).padStart(2, '0') }}</span>
-            <div class="level-meta">
-              <h3>{{ level.title }}</h3>
-              <p>{{ level.difficulty }}</p>
-            </div>
-            <span
-              v-if="progress.completedLevels.includes(level.id)"
-              class="level-status"
-              aria-label="Selesai"
-            >
-              ✓
-            </span>
-            <button class="secondary-button" type="button" @click="play(level.id, level.difficulty)">
-              {{ progress.completedLevels.includes(level.id) ? 'Main lagi' : 'Main' }}
-            </button>
-          </article>
-        </div>
+            ✓
+          </span>
+          <button class="secondary-button" type="button" @click="play(level.id, level.difficulty)">
+            {{ progress.completedLevels.includes(level.id) ? 'Main lagi' : 'Main' }}
+          </button>
+        </article>
+      </div>
 
-        <section v-if="unlocked" class="reward-card" aria-label="Kartu ilustrasi terbuka">
-          <div class="reward-art" aria-hidden="true">
-            <svg viewBox="0 0 240 150">
-              <path d="M34 126 68 61l22 40 30-66 52 91Z" />
-              <path d="M45 126h146M77 99l13 2 30-66M120 35l15 32 13-2M180 126V90l-18-18" />
-              <circle cx="185" cy="33" r="17" />
-            </svg>
-          </div>
-          <div class="reward-info">
-            <p class="eyebrow">KARTU TERBUKA</p>
-            <h3>Penjaga Pola</h3>
-            <p>Hadiah ilustrasi koleksi Geometri Kecil berhasil dibuka.</p>
-          </div>
-        </section>
+      <section v-if="unlocked" class="reward-card" aria-label="Kartu ilustrasi terbuka">
+        <div class="reward-art" aria-hidden="true">
+          <svg viewBox="0 0 240 150">
+            <path d="M34 126 68 61l22 40 30-66 52 91Z" />
+            <path d="M45 126h146M77 99l13 2 30-66M120 35l15 32 13-2M180 126V90l-18-18" />
+            <circle cx="185" cy="33" r="17" />
+          </svg>
+        </div>
+        <div class="reward-info">
+          <p class="eyebrow">KARTU TERBUKA</p>
+          <h3>Penjaga Pola</h3>
+          <p>Hadiah ilustrasi koleksi Geometri Kecil berhasil dibuka.</p>
+        </div>
       </section>
-    </section>
+    </FeatureShell>
   </main>
 </template>
 
 <style scoped>
-.collection-page {
-  display: grid;
-  gap: 1rem;
-}
-
-.collection-shell {
-  display: grid;
-  grid-template-columns: minmax(16rem, 0.9fr) minmax(20rem, 1.45fr);
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.collection-hero {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  padding: clamp(1.25rem, 3vw, 1.75rem);
-  background: linear-gradient(155deg, #165f5a 0%, #0f3f45 60%, #132c33 100%);
-  color: #f3faf8;
-}
-
-.collection-hero__eyebrow {
-  margin: 0 0 0.25rem;
-  color: rgb(220 239 235 / 78%);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.collection-hero__header h2 {
-  margin: 0;
-  font-size: clamp(1.35rem, 2.5vw, 1.65rem);
-}
-
-.collection-stage {
-  display: grid;
-  justify-items: center;
-  gap: 0.9rem;
-}
-
 .collection-art {
   width: 100%;
   max-width: 12.5rem;
@@ -220,7 +178,8 @@ function play(levelId: number, difficulty: string) {
   background: rgb(255 255 255 / 10%);
 }
 
-.collection-art svg {
+.collection-art svg,
+.reward-art svg {
   display: block;
   width: 100%;
   fill: none;
@@ -230,52 +189,15 @@ function play(levelId: number, difficulty: string) {
   stroke-linejoin: round;
 }
 
-.collection-hero.is-unlocked .collection-art svg {
+.feature-hero--unlocked .collection-art svg {
   stroke: #fde68a;
 }
 
-.collection-progress {
-  display: grid;
-  gap: 0.35rem;
-  width: 100%;
-  max-width: 15rem;
-  text-align: center;
-}
-
-.collection-progress__bar {
-  height: 0.45rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 18%);
-}
-
-.collection-progress__fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #84d0c0, #fbbf24);
-  transition: width 0.25s ease;
-}
-
-.collection-progress__label {
-  color: rgb(237 244 242 / 90%);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.collection-hero__desc {
+.collection-desc {
   margin: 0;
-  padding-top: 0.9rem;
-  border-top: 1px solid rgb(255 255 255 / 16%);
   color: rgb(220 239 235 / 80%);
   font-size: 0.85rem;
   line-height: 1.45;
-}
-
-.collection-panel {
-  display: grid;
-  gap: 1rem;
-  align-content: start;
-  padding: clamp(1.15rem, 3vw, 1.6rem);
 }
 
 .level-grid {
@@ -293,7 +215,6 @@ function play(levelId: number, difficulty: string) {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .level-card.is-completed {
@@ -301,45 +222,13 @@ function play(levelId: number, difficulty: string) {
   background: var(--color-accent-soft);
 }
 
-.level-meta {
-  min-width: 0;
-}
-
-.level-card h3 {
-  margin: 0;
-  font-size: 0.94rem;
-}
-
-.level-card p {
-  margin: 0.15rem 0 0;
-  color: var(--color-ink-muted);
-  font-size: 0.8rem;
-  text-transform: capitalize;
-}
-
-.level-number {
-  color: var(--color-accent);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.level-status {
-  margin-left: auto;
-  color: var(--color-accent);
-  font-size: 1.1rem;
-  font-weight: 900;
-}
-
-.level-card button {
-  margin-left: auto;
-  min-height: 2.35rem;
-  padding: 0.4rem 0.85rem;
-  font-size: 0.85rem;
-}
-
-.level-status + button {
-  margin-left: 0.25rem;
-}
+.level-meta { min-width: 0; }
+.level-card h3 { margin: 0; font-size: 0.94rem; }
+.level-card p { margin: 0.15rem 0 0; color: var(--color-ink-muted); font-size: 0.8rem; text-transform: capitalize; }
+.level-number { color: var(--color-accent); font-weight: 800; font-variant-numeric: tabular-nums; }
+.level-status { margin-left: auto; color: var(--color-accent); font-size: 1.1rem; font-weight: 900; }
+.level-card button { margin-left: auto; min-height: 2.35rem; padding: 0.4rem 0.85rem; font-size: 0.85rem; }
+.level-status + button { margin-left: 0.25rem; }
 
 .reward-card {
   display: flex;
@@ -360,29 +249,7 @@ function play(levelId: number, difficulty: string) {
   background: var(--color-surface);
 }
 
-.reward-art svg {
-  display: block;
-  width: 100%;
-  fill: none;
-  stroke: var(--color-accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.reward-info h3 {
-  margin: 0.15rem 0 0.25rem;
-}
-
-.reward-info p:last-child {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-size: 0.88rem;
-}
-
-@media (max-width: 760px) {
-  .collection-shell {
-    grid-template-columns: 1fr;
-  }
-}
+.reward-art svg { stroke: var(--color-accent); stroke-width: 3; }
+.reward-info h3 { margin: 0.15rem 0 0.25rem; }
+.reward-info p:last-child { margin: 0; color: var(--color-ink-muted); font-size: 0.88rem; }
 </style>

@@ -35,16 +35,18 @@ Jaga batas tanggung jawab berikut; sesuaikan nama/path dengan struktur aktual pr
 
 ### Aturan komponen reusable
 
-1. Sebelum membuat komponen, periksa shared UI yang sudah ada dan gunakan kembali jika sesuai.
-2. Buat shared component bila pola UI benar-benar dipakai ulang atau diperkirakan dipakai lintas fitur. Komponen khusus satu fitur tetap boleh berada di modul fitur.
+1. Sebelum membuat komponen, periksa shared UI di `src/shared/ui/` yang sudah ada dan gunakan kembali jika sesuai.
+2. Buat shared component bila pola UI dipakai ulang lintas fitur (misalnya `FeatureShell` untuk layout dua kolom hero + panel konten, papan, keypad, picker, dialog, atau indikator progres). Gunakan props dan named slots agar fleksibel dan mudah dipelihara.
 3. Komponen presentasional menerima data/status melalui props dan mengirim intent/event; jangan menaruh solver, aturan kemenangan, atau akses SQLite di dalamnya.
-4. Hindari duplikasi papan, keypad, interaksi dasar, penyimpanan, dan pola visual antar mode. Mode boleh menambahkan metadata/aturan khusus, seperti kandang Killer.
+4. Hindari duplikasi papan, keypad, hero shell, kartu progres, interaksi dasar, penyimpanan, dan pola visual antar mode. Mode boleh menambahkan metadata/aturan khusus, seperti kandang Killer.
 5. Pecah file/komponen saat tanggung jawabnya mulai bercampur atau sulit diuji; ukuran file adalah sinyal untuk ditinjau, bukan alasan memecah elemen trivial tanpa manfaat.
 
 ## 4. Aturan UI, CSS, dan aksesibilitas
 
-- Ikuti design tokens dan komponen dasar proyek agar warna, spacing, tipografi, fokus, dan status konsisten.
-- Jangan menambahkan inline style untuk layout atau dekorasi umum. Gunakan class dan stylesheet komponen sesuai pola proyek.
+- **Pemusatan CSS (Single Source of Truth):** Seluruh styling bersama, layout shell, kartu, tombol, progress bar, dan pola tampilan lintas halaman **wajib ditempatkan terpusat di `src/assets/main.css`** (dengan design tokens di `src/assets/base.css`), bukan diduplikasi di `<style scoped>` tiap tampilan.
+- Utamakan menggunakan class reusable dari `src/assets/main.css` saat membangun atau mengubah tampilan; `<style scoped>` di komponen fitur hanya digunakan untuk aturan yang benar-benar unik dan tidak dipakai fitur lain (seperti grid kalender 7 kolom atau grid keping ilustrasi).
+- Ikuti design tokens dan komponen dasar proyek agar warna, spacing, tipografi, fokus, dan status konsisten di mode terang maupun gelap.
+- Jangan menambahkan inline style untuk layout atau dekorasi umum. Gunakan class terpusat dan komponen reusable.
 - CSS khusus tetap diperbolehkan untuk kebutuhan visual Sudoku yang tidak cocok dengan utility umum, misalnya grid 9×9, batas kotak, sorotan sel, garis kandang, dan layout responsif.
 - Jangan menambahkan Bootstrap atau Ionic hanya karena digunakan proyek lain; gunakan dependensi yang memang dipilih dan tercatat untuk mySudoku.
 - Status sel terpilih, baris/kolom/kotak, angka kembar, konflik, dan keadaan selesai harus dapat dibedakan tanpa mengandalkan warna saja.

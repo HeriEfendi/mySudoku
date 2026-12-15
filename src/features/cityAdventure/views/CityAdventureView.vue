@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { warmSeededClassicPuzzles } from '../../classic/api/classicGenerator'
+import FeatureShell from '../../../shared/ui/FeatureShell.vue'
 import StatusBanner from '../../../shared/ui/StatusBanner.vue'
 import { toAppIpcError } from '../../../shared/api/ipcError'
 import { saveContentProgress } from '../../collections/api/contentProgress'
@@ -135,7 +136,7 @@ watch(
 </script>
 
 <template>
-  <main class="city-page">
+  <main class="page-stack">
     <StatusBanner
       v-if="error"
       kind="error"
@@ -144,24 +145,30 @@ watch(
       @action="resetCampaign"
     />
     <p v-else-if="loading" class="empty-note">Menyiapkan peta kota offline…</p>
-    <section v-if="progress" class="city-shell" aria-label="Petualangan Kota">
-      <aside class="city-sidebar" aria-label="Daftar kota">
-        <header class="city-sidebar__header">
-          <p class="city-sidebar__eyebrow">PETUALANGAN KOTA · 50 KOTA</p>
-          <h2>Petualangan Kota</h2>
-          <div class="city-progress" aria-label="Progres keseluruhan kota">
-            <div class="city-progress__bar">
-              <div
-                class="city-progress__fill"
-                :style="{ width: `${campaignProgressPercent}%` }"
-              />
-            </div>
-            <span class="city-progress__label">
-              ★ {{ totalCompletedCities }} / {{ totalCitiesCount }} kota
-            </span>
-          </div>
-        </header>
 
+    <FeatureShell
+      v-if="progress"
+      eyebrow="PETUALANGAN KOTA · 50 KOTA"
+      title="Petualangan Kota"
+      hero-aria-label="Daftar kota"
+      panel-aria-label="Detail kota terpilih"
+      :sidebar-layout="true"
+    >
+      <template #hero-header-extra>
+        <div class="feature-progress city-progress" aria-label="Progres keseluruhan kota">
+          <div class="feature-progress__bar">
+            <div
+              class="feature-progress__fill"
+              :style="{ width: `${campaignProgressPercent}%` }"
+            />
+          </div>
+          <span class="feature-progress__label">
+            ★ {{ totalCompletedCities }} / {{ totalCitiesCount }} kota
+          </span>
+        </div>
+      </template>
+
+      <template #hero>
         <div class="city-list" role="list">
           <button
             v-for="(city, index) in orderedCities"
@@ -195,28 +202,30 @@ watch(
             </span>
           </button>
         </div>
-      </aside>
+      </template>
 
-      <section v-if="selectedCity" class="city-detail" aria-label="Detail kota terpilih">
+      <template v-if="selectedCity">
         <header class="city-detail__header">
           <div>
             <p class="eyebrow">{{ selectedCity.country }} · {{ selectedCity.continent }}</p>
             <h3>{{ selectedCity.name }}</h3>
           </div>
           <div class="city-milestones" aria-label="Target bintang kota">
-            <span
-              class="milestone-pill"
-              :class="{ 'is-done': isNextCityUnlocked }"
-            >
-              <template v-if="isNextCityUnlocked">✓ Kota berikut terbuka ({{ CITY_UNLOCK_THRESHOLD }} ★)</template>
-              <template v-else>🔓 {{ Math.min(selectedCityStars, CITY_UNLOCK_THRESHOLD) }}/{{ CITY_UNLOCK_THRESHOLD }} ★ Buka kota berikut</template>
+            <span class="milestone-pill" :class="{ 'is-done': isNextCityUnlocked }">
+              <template v-if="isNextCityUnlocked">
+                ✓ Kota berikut terbuka ({{ CITY_UNLOCK_THRESHOLD }} ★)
+              </template>
+              <template v-else>
+                🔓 {{ Math.min(selectedCityStars, CITY_UNLOCK_THRESHOLD) }}/{{ CITY_UNLOCK_THRESHOLD }} ★ Buka kota berikut
+              </template>
             </span>
-            <span
-              class="milestone-pill"
-              :class="{ 'is-trophy': hasSelectedCityTrophy }"
-            >
-              <template v-if="hasSelectedCityTrophy">🏆 Piala Kota ({{ CITY_TROPHY_THRESHOLD }}/{{ CITY_TROPHY_THRESHOLD }} ★)</template>
-              <template v-else>🏆 {{ selectedCityStars }}/{{ CITY_TROPHY_THRESHOLD }} ★ Piala kota</template>
+            <span class="milestone-pill" :class="{ 'is-trophy': hasSelectedCityTrophy }">
+              <template v-if="hasSelectedCityTrophy">
+                🏆 Piala Kota ({{ CITY_TROPHY_THRESHOLD }}/{{ CITY_TROPHY_THRESHOLD }} ★)
+              </template>
+              <template v-else>
+                🏆 {{ selectedCityStars }}/{{ CITY_TROPHY_THRESHOLD }} ★ Piala kota
+              </template>
             </span>
           </div>
         </header>
@@ -227,79 +236,16 @@ watch(
           :interactive="true"
           @select-level="playLevel"
         />
-      </section>
-    </section>
+      </template>
+    </FeatureShell>
   </main>
 </template>
 
 <style scoped>
-.city-page {
-  display: grid;
-  gap: 1rem;
-}
-
-.city-shell {
-  display: grid;
-  grid-template-columns: minmax(15rem, 0.72fr) minmax(0, 1.35fr);
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.city-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  min-width: 0;
-  padding: clamp(1.15rem, 2.8vw, 1.55rem);
-  background: linear-gradient(155deg, #165f5a 0%, #0f3f45 60%, #132c33 100%);
-  color: #f3faf8;
-}
-
-.city-sidebar__header {
-  display: grid;
-  gap: 0.45rem;
-}
-
-.city-sidebar__eyebrow {
-  margin: 0;
-  color: rgb(220 239 235 / 78%);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.city-sidebar__header h2 {
-  margin: 0;
-  font-size: clamp(1.3rem, 2.3vw, 1.55rem);
-}
-
 .city-progress {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: 0.25rem;
-}
-
-.city-progress__bar {
-  height: 0.42rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 18%);
-}
-
-.city-progress__fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #84d0c0, #fbbf24);
-  transition: width 0.25s ease;
-}
-
-.city-progress__label {
-  color: rgb(237 244 242 / 90%);
-  font-size: 0.78rem;
-  font-weight: 600;
+  margin-inline: 0;
+  max-width: none;
+  text-align: left;
 }
 
 .city-list {
@@ -382,14 +328,6 @@ watch(
   color: #fde68a;
 }
 
-.city-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  min-width: 0;
-  padding: clamp(1.15rem, 3vw, 1.6rem);
-}
-
 .city-detail__header {
   display: flex;
   flex-wrap: wrap;
@@ -409,41 +347,7 @@ watch(
   gap: 0.45rem;
 }
 
-.milestone-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.32rem 0.65rem;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-surface-muted);
-  color: var(--color-ink-muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.milestone-pill.is-done {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-}
-
-.milestone-pill.is-trophy {
-  border-color: #d97706;
-  background: rgb(251 191 36 / 18%);
-  color: #b45309;
-}
-
-:root[data-theme='dark'] .milestone-pill.is-trophy {
-  color: #fde68a;
-}
-
 @media (max-width: 760px) {
-  .city-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .city-list {
     max-height: 12.5rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
