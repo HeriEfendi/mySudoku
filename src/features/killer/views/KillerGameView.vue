@@ -266,8 +266,73 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
       </div>
       <button type="button" class="primary-button" @click="createGame">Main puzzle baru</button>
     </section>
-    <section class="killer-layout" :class="{ 'is-setup': !game.hasActiveGame.value }">
-      <div v-if="game.hasActiveGame.value" class="board-column">
+    <section v-if="!game.hasActiveGame.value" class="killer-setup-shell" aria-label="Pengaturan Killer Sudoku">
+      <aside class="killer-hero" aria-label="Ringkasan Killer Sudoku">
+        <div class="killer-hero__header">
+          <p class="killer-hero__eyebrow">KILLER SUDOKU · OFFLINE</p>
+          <h2>Killer Sudoku</h2>
+        </div>
+
+        <div class="killer-stage">
+          <div class="killer-glow" aria-hidden="true" />
+          <svg class="killer-svg" viewBox="0 0 140 140" fill="none" role="img" aria-label="Ilustrasi kandang Killer Sudoku">
+            <rect x="14" y="14" width="112" height="112" rx="14" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.28)" stroke-width="2" />
+            <path d="M51 14 V126 M89 14 V126 M14 51 H126 M14 89 H126" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" />
+            <!-- Kandang 1 -->
+            <rect x="19" y="19" width="65" height="27" rx="6" fill="rgba(132,208,192,0.22)" stroke="#84d0c0" stroke-width="2" stroke-dasharray="4 3" />
+            <text x="24" y="31" fill="#fde68a" font-size="11" font-weight="800">12</text>
+            <!-- Kandang 2 -->
+            <path d="M94 19 H121 V84 H94 Z" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 3" />
+            <text x="99" y="31" fill="#fde68a" font-size="11" font-weight="800">15</text>
+            <!-- Kandang 3 -->
+            <rect x="19" y="56" width="65" height="65" rx="6" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-dasharray="4 3" />
+            <text x="24" y="69" fill="#f3faf8" font-size="11" font-weight="800">21</text>
+          </svg>
+        </div>
+
+        <dl class="killer-summary-grid">
+          <div>
+            <dt>Kandang</dt>
+            <dd>Target jumlah</dd>
+          </div>
+          <div>
+            <dt>Aturan</dt>
+            <dd>Tanpa duplikat</dd>
+          </div>
+        </dl>
+      </aside>
+
+      <div class="killer-setup-panel">
+        <div v-if="hasUnfinishedSaved && savedSnapshot" class="panel-card resume-card">
+          <span class="resume-tag">Permainan aktif</span>
+          <h2>Killer · {{ classicDifficultyLabel(savedSnapshot.difficulty) }}</h2>
+          <p>
+            {{ savedFilledCount }}/81 sel terisi · Waktu <strong>{{ formatDuration(savedSnapshot.elapsedSeconds) }}</strong>
+            · Petunjuk {{ savedSnapshot.hintsUsed }} · Sisa {{ Math.max(0, 3 - (savedSnapshot.mistakes ?? 0)) }}/3
+          </p>
+          <button class="primary-button" type="button" :disabled="loading" @click="resumeSavedGame">
+            Lanjutkan permainan
+          </button>
+        </div>
+
+        <section class="panel-card setup-card">
+          <div class="setup-card__header">
+            <h3>Puzzle Killer Baru</h3>
+            <p>Setiap kandang memiliki target jumlah dan tidak boleh mengulang angka.</p>
+          </div>
+          <DifficultyPicker v-model="difficulty" :options="options" :disabled="loading" aria-label="Pilih tingkat Killer" />
+          <button class="primary-button" type="button" :disabled="loading" @click="(game.isUnfinishedGame.value || hasUnfinishedSaved) ? confirmReplace = true : createGame()">
+            {{ loading ? 'Membuat puzzle…' : 'Mulai puzzle baru' }}
+          </button>
+          <button v-if="loading" class="secondary-button" type="button" :disabled="isCancelling" @click="cancelCurrentGeneration">
+            {{ isCancelling ? 'Membatalkan…' : 'Batalkan generasi' }}
+          </button>
+        </section>
+      </div>
+    </section>
+
+    <section v-else class="killer-layout">
+      <div class="board-column">
         <SudokuBoard
           :grid="game.entries.value"
           :initial-grid="game.initialGrid.value"
@@ -302,18 +367,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
           @surrender="confirmSurrender = true"
         />
       </div>
-      <div v-if="!game.hasActiveGame.value && hasUnfinishedSaved && savedSnapshot" class="panel-card resume-card">
-        <span class="resume-tag">Permainan aktif</span>
-        <h2>Killer · {{ classicDifficultyLabel(savedSnapshot.difficulty) }}</h2>
-        <p>
-          {{ savedFilledCount }}/81 sel terisi · Waktu <strong>{{ formatDuration(savedSnapshot.elapsedSeconds) }}</strong>
-          · Petunjuk {{ savedSnapshot.hintsUsed }} · Sisa {{ Math.max(0, 3 - (savedSnapshot.mistakes ?? 0)) }}/3
-        </p>
-        <button class="primary-button" type="button" :disabled="loading" @click="resumeSavedGame">
-          Lanjutkan permainan
-        </button>
-      </div>
-      <aside v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
+      <aside v-if="game.completed.value" class="panel-card">
         <h2>Puzzle Killer Baru</h2>
         <p>Setiap kandang memiliki target jumlah dan tidak boleh mengulang angka.</p>
         <DifficultyPicker v-model="difficulty" :options="options" :disabled="loading" aria-label="Pilih tingkat Killer" />
@@ -322,9 +376,6 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
         </button>
         <button v-if="loading" class="secondary-button" type="button" :disabled="isCancelling" @click="cancelCurrentGeneration">
           {{ isCancelling ? 'Membatalkan…' : 'Batalkan generasi' }}
-        </button>
-        <button v-if="game.isUnfinishedGame.value" class="secondary-button" type="button" :disabled="loading" @click="confirmSurrender = true">
-          Menyerah
         </button>
         <p v-if="game.activeSnapshot.value" class="meta-line">
           {{ game.activeSnapshot.value.highestTechnique }} · {{ formatDuration(game.elapsedSeconds.value) }}
@@ -364,8 +415,21 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 .completion-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.2rem; border: 1px solid var(--color-accent); border-radius: var(--radius-lg); background: var(--color-accent-soft); }
 .completion-card h2 { margin: 0 0 .25rem; color: var(--color-accent); font-size: 1.15rem; }
 .completion-card p { margin: 0; color: var(--color-ink); }
+.killer-setup-shell { display: grid; grid-template-columns: minmax(16rem, 0.95fr) minmax(20rem, 1.35fr); overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-card); }
+.killer-hero { display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem; padding: clamp(1.25rem, 3vw, 1.75rem); background: linear-gradient(155deg, #165f5a 0%, #0f3f45 60%, #132c33 100%); color: #f3faf8; }
+.killer-hero__eyebrow { margin: 0 0 .25rem; color: rgb(220 239 235 / 78%); font-size: .7rem; font-weight: 700; letter-spacing: .1em; }
+.killer-hero__header h2 { margin: 0; font-size: clamp(1.35rem, 2.5vw, 1.65rem); }
+.killer-stage { position: relative; display: grid; justify-items: center; padding: .5rem 0; }
+.killer-glow { position: absolute; top: 50%; left: 50%; width: 9rem; height: 9rem; border-radius: 999px; background: radial-gradient(circle, rgb(132 208 192 / 26%) 0%, transparent 72%); transform: translate(-50%, -50%); pointer-events: none; }
+.killer-svg { position: relative; width: 8.75rem; height: 8.75rem; filter: drop-shadow(0 8px 18px rgb(0 0 0 / 28%)); }
+.killer-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: 0; padding-top: .9rem; border-top: 1px solid rgb(255 255 255 / 16%); text-align: center; }
+.killer-summary-grid dt { color: rgb(220 239 235 / 72%); font-size: .72rem; }
+.killer-summary-grid dd { margin: .15rem 0 0; font-size: .92rem; font-weight: 700; }
+.killer-setup-panel { display: grid; gap: 1rem; align-content: start; padding: clamp(1.15rem, 3vw, 1.65rem); }
+.setup-card.panel-card { display: grid; gap: .9rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.setup-card__header h3 { margin: 0; font-size: 1.05rem; font-weight: 750; }
+.setup-card__header p { margin: .2rem 0 0; color: var(--color-ink-muted); font-size: .88rem; }
 .killer-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(16rem, .8fr); gap: 1rem; align-items: start; }
-.killer-layout.is-setup { grid-template-columns: minmax(0, 34rem); }
 .resume-card { border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-line)); background: color-mix(in srgb, var(--color-surface) 78%, var(--color-accent-soft)); }
 .resume-tag { color: var(--color-accent); font-size: .72rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 .board-column, .panel-card { display: grid; min-width: 0; gap: .8rem; }
@@ -378,7 +442,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', handleKeydown); pe
 .primary-button, .secondary-button { min-height: 2.75rem; padding: .55rem 1rem; border-radius: var(--radius-sm); font-weight: 700; }
 .primary-button { border: 0; background: var(--color-accent); color: var(--color-accent-ink); }
 .secondary-button { border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); }
-@media (max-width: 760px) { .killer-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .killer-setup-shell, .killer-layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .killer-header { gap: .45rem; } .meta-stats { justify-content: flex-end; gap: .45rem; } .exit-label { display: none; } }
 @media (max-width: 390px) { .killer-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; } .meta-stats { grid-column: 1 / -1; justify-content: flex-start; padding-left: .15rem; } }
 @media (max-width: 400px) { .meta-stats { gap: .55rem; } .meta-stats :deep(.timer-label) { display: none; } }
