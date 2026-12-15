@@ -55,9 +55,6 @@ pub fn validate_daily_date(date_iso: &str, today_iso: &str) -> Result<(), DailyS
     if !is_valid_iso_date(date_iso) || !is_valid_iso_date(today_iso) {
         return Err(DailySeedError::InvalidDate);
     }
-    if date_iso < DAILY_FIRST_RELEASE_DATE {
-        return Err(DailySeedError::DateBeforeRelease);
-    }
     if date_iso > today_iso {
         return Err(DailySeedError::FutureDate);
     }
@@ -232,10 +229,8 @@ mod tests {
             derive_daily_seed("2024-02-29", "classic", 0),
             Err(DailySeedError::InvalidGeneratorVersion)
         );
-        assert_eq!(
-            validate_daily_date("2026-11-30", "2026-12-03"),
-            Err(DailySeedError::DateBeforeRelease)
-        );
+        assert_eq!(validate_daily_date("2026-11-30", "2026-12-03"), Ok(()));
+        assert_eq!(validate_daily_date("2024-02-29", "2026-12-03"), Ok(()));
         assert_eq!(
             validate_daily_date("2026-12-04", "2026-12-03"),
             Err(DailySeedError::FutureDate)
