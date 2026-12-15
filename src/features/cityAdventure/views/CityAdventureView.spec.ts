@@ -67,9 +67,27 @@ describe('CityAdventureView', () => {
     const first = wrapper.findAll('.city-choice')[0]!
     const second = wrapper.findAll('.city-choice')[1]!
     expect(first.attributes('disabled')).toBeUndefined()
-    expect(first.text()).toContain('★')
+    expect(first.text()).toContain('🏆')
+    expect(first.text()).toContain('50/50')
     expect(second.attributes('disabled')).toBeUndefined()
     expect(wrapper.findAll('.piece-cover .is-open')).toHaveLength(50)
+  })
+
+  it('unlocks the next city after 20 stars and displays 20/50 milestone indicators', async () => {
+    let campaign = createEmptyCityCampaign(CITY_STORIES, 21)
+    const firstCity = campaign.assignment.cityOrder[0]!
+    for (let level = 1; level <= 20; level++) campaign = completeCityLevel(campaign, firstCity, level)
+    vi.mocked(loadContentProgress).mockResolvedValueOnce(campaign)
+    const { wrapper } = await mountView()
+    const first = wrapper.findAll('.city-choice')[0]!
+    const second = wrapper.findAll('.city-choice')[1]!
+    const third = wrapper.findAll('.city-choice')[2]!
+    expect(first.text()).toContain('★')
+    expect(first.text()).toContain('20/50')
+    expect(second.attributes('disabled')).toBeUndefined()
+    expect(third.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.city-milestones').text()).toContain('Kota berikut terbuka (20 ★)')
+    expect(wrapper.get('.city-milestones').text()).toContain('20/50 ★ Piala kota')
   })
 
   it('reveals the exact chosen tile when a non-sequential level is completed', async () => {

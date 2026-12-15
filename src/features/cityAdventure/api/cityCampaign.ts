@@ -22,6 +22,15 @@ export interface CityCampaignProgress {
 
 export const CITY_CAMPAIGN_PROGRESS_ID = 'city-campaign-v1'
 export const CITY_CAMPAIGN_VERSION = CITY_STORIES_PACKAGE_VERSION
+export const CITY_UNLOCK_THRESHOLD = 20
+export const CITY_TROPHY_THRESHOLD = 50
+
+export function isCityUnlockedAt(progress: CityCampaignProgress, index: number): boolean {
+  if (index <= 0) return true
+  const prevCityId = progress.assignment.cityOrder[index - 1]
+  if (!prevCityId) return false
+  return (progress.completedLevelsByCity[prevCityId]?.length ?? 0) >= CITY_UNLOCK_THRESHOLD
+}
 
 export function cityLevelDifficulty(level: number): 'easy' | 'medium' | 'hard' | 'expert' | 'master' | 'extreme' {
   if (level <= 8) return 'easy'
