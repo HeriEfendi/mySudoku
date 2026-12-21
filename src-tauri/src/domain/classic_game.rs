@@ -1,4 +1,4 @@
-use super::sudoku::{CELL_COUNT, Grid, SudokuVariant};
+use super::sudoku::{CELL_COUNT, Grid, SudokuVariant, extra_units};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardEvaluation {
@@ -84,7 +84,23 @@ pub fn select_classic_hint(
     entries: &[u8],
     preferred_index: Option<u8>,
 ) -> Result<HintMove, BoardValidationError> {
-    validate_board_inputs(puzzle, solution, entries, SudokuVariant::Classic)?;
+    select_variant_hint(
+        puzzle,
+        solution,
+        entries,
+        preferred_index,
+        SudokuVariant::Classic,
+    )
+}
+
+pub fn select_variant_hint(
+    puzzle: &[u8],
+    solution: &[u8],
+    entries: &[u8],
+    preferred_index: Option<u8>,
+    variant: SudokuVariant,
+) -> Result<HintMove, BoardValidationError> {
+    validate_board_inputs(puzzle, solution, entries, variant)?;
 
     if let Some(index) = preferred_index {
         let idx = usize::from(index);
@@ -175,22 +191,8 @@ fn mark_unit_conflicts(entries: &[u8], flags: &mut [bool; CELL_COUNT], variant: 
             std::array::from_fn(|offset| (base_row + offset / 3) * 9 + base_col + (offset % 3));
         mark_conflicts_in_unit(entries, &unit, flags);
     }
-    match variant {
-        SudokuVariant::Classic => {}
-        SudokuVariant::X => {
-            let main: [usize; 9] = std::array::from_fn(|offset| offset * 10);
-            let anti: [usize; 9] = std::array::from_fn(|offset| 8 + offset * 8);
-            mark_conflicts_in_unit(entries, &main, flags);
-            mark_conflicts_in_unit(entries, &anti, flags);
-        }
-        SudokuVariant::Hyper => {
-            for (base_row, base_col) in [(1, 1), (1, 5), (5, 1), (5, 5)] {
-                let unit: [usize; 9] = std::array::from_fn(|offset| {
-                    (base_row + offset / 3) * 9 + base_col + offset % 3
-                });
-                mark_conflicts_in_unit(entries, &unit, flags);
-            }
-        }
+    for unit in extra_units(variant) {
+        mark_conflicts_in_unit(entries, &unit, flags);
     }
 }
 
@@ -271,7 +273,8 @@ mod tests {
 
         for (variant, first, second) in [
             (SudokuVariant::X, 0_usize, 40_usize),
-            (SudokuVariant::Hyper, 13_usize, 23_usize),
+            // Cell 10 (r=1,c=1, box 0) and cell 30 (r=3,c=3, box 4) share only Hyper region 0.
+            (SudokuVariant::Hyper, 10_usize, 30_usize),
         ] {
             let generated = generate_unique_variant(42, 81, variant)
                 .expect("variant solution should generate");
@@ -280,6 +283,9 @@ mod tests {
             let mut entries = vec![0; CELL_COUNT];
             entries[first] = 5;
             entries[second] = 5;
+            let classic_eval = evaluate_classic_board(&puzzle, &solution, &entries)
+                .expect("classic evaluation should not flag variant-only conflicts");
+            assert!(classic_eval.conflicting_cells.is_empty());
             let evaluation = evaluate_variant_board(&puzzle, &solution, &entries, variant)
                 .expect("a conflicting but well-formed entry should be evaluated");
             assert_eq!(evaluation.conflicting_cells, vec![first as u8, second as u8]);
@@ -317,6 +323,23 @@ mod tests {
         assert_eq!(
             select_classic_hint(&puzzle, &solution, &solution, None),
             Err(BoardValidationError::NoEmptyCellAvailable)
+        );
+    }
+
+    #[test]
+    fn variant_hint_rejects_solutions_violating_extra_units() {
+        let puzzle = digits(KNOWN_PUZZLE);
+        let solution = digits(KNOWN_SOLUTION);
+        let entries = puzzle.clone();
+        // KNOWN_SOLUTION is Classic-valid; check if it violates diagonal/hyper rules.
+        let x_ok = Grid::from_cells(solution.clone().try_into().unwrap())
+            .unwrap()
+            .validate_variant(SudokuVariant::X)
+            .is_ok();
+        assert!(!x_ok);
+        assert_eq!(
+            select_variant_hint(&puzzle, &solution, &entries, None, SudokuVariant::X),
+            Err(BoardValidationError::InvalidSolution)
         );
     }
 }

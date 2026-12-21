@@ -1,18 +1,18 @@
 use std::collections::HashSet;
 
 use crate::commands::GenerationRegistry;
-use crate::commands::error::IpcErrorDto;
+use crate::commands::error::{IpcErrorCode, IpcErrorDto};
 use crate::commands::warmer::{
     PuzzleWarmCoordinator, WarmJob, classic_random_cache_key, classic_seeded_cache_key,
 };
 use crate::domain::cancellation::CancellationToken;
 use crate::domain::classic_game::{
     evaluate_classic_board as eval_board, evaluate_variant_board as eval_variant_board,
-    select_classic_hint,
+    select_classic_hint, select_variant_hint,
 };
 use crate::domain::classic_rating::{
     ClassicDifficulty, RATED_CLASSIC_GENERATOR_VERSION, generate_classic_at_difficulty_cancellable,
-    generate_classic_at_difficulty_with_exclusions, generate_variant_at_difficulty_cancellable,
+    generate_classic_at_difficulty_with_exclusions, generate_variant_at_difficulty_with_exclusions,
 };
 use crate::domain::sudoku::{SudokuVariant, generate_unique};
 use crate::storage::{FINGERPRINT_RETENTION_LIMIT, GameStore};
@@ -285,6 +285,7 @@ pub async fn start_classic_game(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_variant_game(
     variant: String,
     difficulty: String,
@@ -293,12 +294,22 @@ pub async fn start_variant_game(
     seed: Option<String>,
     registry: State<'_, GenerationRegistry>,
     store: State<'_, GameStore>,
+    warmer: State<'_, PuzzleWarmCoordinator>,
 ) -> Result<RatedClassicPuzzleDto, IpcErrorDto> {
+    let _foreground = warmer.begin_foreground();
     let variant = parse_variant(&variant)?;
     let mode = variant.as_mode();
     let parsed_difficulty = difficulty
         .parse::<ClassicDifficulty>()
         .map_err(|()| IpcErrorDto::invalid_difficulty(mode))?;
+    let has_explicit_seed = seed.is_some();
+    let excluded = if has_explicit_seed {
+        HashSet::new()
+    } else {
+        store
+            .recent_fingerprints(mode, parsed_difficulty.as_str(), FINGERPRINT_RETENTION_LIMIT)
+            .map_err(IpcErrorDto::from)?
+    };
     let parsed_seed = match seed {
         Some(seed) => seed.parse::<u64>().map_err(|_| IpcErrorDto::invalid_seed())?,
         None => {
@@ -309,14 +320,17 @@ pub async fn start_variant_game(
     let cancellation = registry.begin(&request_id).map_err(IpcErrorDto::from)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let generated = if cancellation.is_cancelled() {
-            return Err(IpcErrorDto::from(crate::domain::sudoku::GenerationError::Cancelled));
+            return Err(IpcErrorDto::from(
+                crate::domain::sudoku::GenerationError::Cancelled,
+            ));
         } else {
-            generate_variant_at_difficulty_cancellable(
+            generate_variant_at_difficulty_with_exclusions(
                 parsed_seed,
                 parsed_difficulty,
                 variant,
                 max_attempts,
                 &cancellation,
+                &excluded,
             )
         }
         .map_err(IpcErrorDto::from)?;
@@ -325,9 +339,17 @@ pub async fn start_variant_game(
     .await;
     registry.finish(&request_id).map_err(IpcErrorDto::from)?;
     let dto = result.map_err(|error| IpcErrorDto::internal("start_variant_game", error))??;
-    let fingerprint = dto.fingerprint.parse::<u64>()
+    let fingerprint = dto
+        .fingerprint
+        .parse::<u64>()
         .map_err(|error| IpcErrorDto::internal("start_variant_fingerprint", error))?;
-    store.record_fingerprint(mode, parsed_difficulty.as_str(), fingerprint, FINGERPRINT_RETENTION_LIMIT)
+    store
+        .record_fingerprint(
+            mode,
+            parsed_difficulty.as_str(),
+            fingerprint,
+            FINGERPRINT_RETENTION_LIMIT,
+        )
         .map_err(IpcErrorDto::from)?;
     Ok(dto)
 }
@@ -369,7 +391,11 @@ fn parse_variant(value: &str) -> Result<SudokuVariant, IpcErrorDto> {
     match value {
         "sudoku-x" => Ok(SudokuVariant::X),
         "hyper" => Ok(SudokuVariant::Hyper),
-        _ => Err(IpcErrorDto::invalid_difficulty("variasi Sudoku")),
+        _ => Err(IpcErrorDto::new(
+            IpcErrorCode::InvalidInput,
+            "Mode variasi Sudoku tidak dikenal.",
+            false,
+        )),
     }
 }
 
@@ -381,6 +407,23 @@ pub fn request_classic_hint(
     preferred_index: Option<u8>,
 ) -> Result<HintDto, IpcErrorDto> {
     let hint = select_classic_hint(&puzzle, &solution, &entries, preferred_index)
+        .map_err(IpcErrorDto::from)?;
+    Ok(HintDto {
+        index: hint.index,
+        digit: hint.digit,
+    })
+}
+
+#[tauri::command]
+pub fn request_variant_hint(
+    variant: String,
+    puzzle: Vec<u8>,
+    solution: Vec<u8>,
+    entries: Vec<u8>,
+    preferred_index: Option<u8>,
+) -> Result<HintDto, IpcErrorDto> {
+    let variant = parse_variant(&variant)?;
+    let hint = select_variant_hint(&puzzle, &solution, &entries, preferred_index, variant)
         .map_err(IpcErrorDto::from)?;
     Ok(HintDto {
         index: hint.index,
@@ -612,6 +655,16 @@ mod tests {
         assert!(eval.is_full);
         assert!(eval.is_solved);
         assert!(eval.wrong_cells.is_empty());
+    }
+
+    #[test]
+    fn variant_commands_reject_unknown_mode_and_validate_variant_hints() {
+        assert!(super::parse_variant("unknown").is_err());
+        assert!(super::evaluate_variant_board("unknown".to_owned(), vec![], vec![], vec![]).is_err());
+        assert!(
+            super::request_variant_hint("unknown".to_owned(), vec![], vec![], vec![], None)
+                .is_err()
+        );
     }
 
     #[test]

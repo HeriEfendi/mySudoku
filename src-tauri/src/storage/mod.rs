@@ -1453,6 +1453,64 @@ mod tests {
     }
 
     #[test]
+    fn round_trips_variant_snapshots_and_records_separate_stats() {
+        use crate::domain::sudoku::generate_unique_variant;
+
+        let store = GameStore::in_memory().expect("store should initialize");
+        for (mode, variant) in [("sudoku-x", SudokuVariant::X), ("hyper", SudokuVariant::Hyper)] {
+            let generated = generate_unique_variant(42, 40, variant)
+                .expect("variant puzzle should generate");
+            let snapshot = ActiveGameSnapshot {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                mode: mode.to_owned(),
+                puzzle_id: generated.fingerprint.to_string(),
+                seed: generated.seed.to_string(),
+                generator_version: 1,
+                fingerprint: generated.fingerprint.to_string(),
+                difficulty: "easy".to_owned(),
+                difficulty_rating: 120,
+                highest_technique: "naked_single".to_owned(),
+                daily_date: None,
+                time_limit_seconds: None,
+                remaining_seconds: None,
+                timed_out: false,
+                killer_cages: Vec::new(),
+                content_id: None,
+                content_item_id: None,
+                content_level: None,
+                puzzle: generated.puzzle.cells().to_vec(),
+                solution: generated.solution.cells().to_vec(),
+                entries: generated.puzzle.cells().to_vec(),
+                notes: vec![Vec::new(); CELL_COUNT],
+                elapsed_seconds: 30,
+                hints_used: 0,
+                mistakes: Some(0),
+                completed: false,
+                abandoned: false,
+                undo_stack: Vec::new(),
+                redo_stack: Vec::new(),
+            };
+            store
+                .save_active_game(&snapshot)
+                .expect("valid variant snapshot should persist");
+            let loaded = store
+                .load_active_game(mode)
+                .expect("variant snapshot should load")
+                .expect("variant snapshot should exist");
+            assert_eq!(loaded.mode, mode);
+            assert_eq!(loaded.puzzle, snapshot.puzzle);
+
+            store
+                .record_game_result(mode, "easy", true, false, 90, 1)
+                .expect("variant stats should persist");
+        }
+
+        let stats = store.load_game_stats().expect("stats should load");
+        assert!(stats.iter().any(|row| row.mode == "sudoku-x" && row.completed_count == 1));
+        assert!(stats.iter().any(|row| row.mode == "hyper" && row.completed_count == 1));
+    }
+
+    #[test]
     fn refuses_database_schema_versions_newer_than_the_app() {
         let connection = Connection::open_in_memory().expect("database should initialize");
         connection

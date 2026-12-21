@@ -32,6 +32,7 @@ pub fn run() {
             commands::classic::evaluate_classic_board,
             commands::classic::evaluate_variant_board,
             commands::classic::request_classic_hint,
+            commands::classic::request_variant_hint,
             commands::classic::create_random_seed,
             commands::daily::open_daily_challenge,
             commands::daily::load_daily_summary,

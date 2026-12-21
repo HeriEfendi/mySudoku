@@ -5,10 +5,11 @@ use rand_chacha::ChaCha8Rng;
 
 use super::cancellation::CancellationToken;
 use super::sudoku::{
-    CELL_COUNT, GenerationError, Grid, GridError, Puzzle, count_solutions,
-    count_solutions_cancellable, count_solutions_variant_cancellable, fingerprint, generate_unique,
-    generate_unique_variant, generate_unique_variant_cancellable, peers, used_digits,
-    SudokuVariant,
+    CELL_COUNT, GenerationError, Grid, GridError, Puzzle, SudokuVariant, best_empty_cell_variant,
+    count_solutions, count_solutions_cancellable, count_solutions_variant,
+    count_solutions_variant_cancellable, extra_units, fingerprint, generate_unique,
+    generate_unique_variant, generate_unique_variant_cancellable, hyper_region_index, peers,
+    used_digits_variant, variant_peers,
 };
 
 const ALL_DIGITS: u16 = 0b11_1111_1110;
@@ -156,18 +157,26 @@ pub enum RatedGenerationError {
 pub(super) struct SolverState {
     pub(super) grid: Grid,
     pub(super) candidates: [u16; CELL_COUNT],
+    variant: SudokuVariant,
 }
 
 impl SolverState {
     pub(super) fn new(grid: &Grid) -> Result<Self, RatingError> {
-        grid.validate().map_err(RatingError::InvalidGrid)?;
+        Self::new_variant(grid, SudokuVariant::Classic)
+    }
+
+    pub(super) fn new_variant(grid: &Grid, variant: SudokuVariant) -> Result<Self, RatingError> {
+        grid.validate_variant(variant)
+            .map_err(RatingError::InvalidGrid)?;
         let mut state = Self {
             grid: *grid,
             candidates: [0; CELL_COUNT],
+            variant,
         };
         for index in 0..CELL_COUNT {
             if state.grid.cells()[index] == 0 {
-                state.candidates[index] = ALL_DIGITS & !used_digits(&state.grid, index);
+                state.candidates[index] =
+                    ALL_DIGITS & !used_digits_variant(&state.grid, index, variant);
                 if state.candidates[index] == 0 {
                     return Err(RatingError::Contradiction);
                 }
@@ -184,7 +193,12 @@ impl SolverState {
 
         self.grid.cells_mut()[index] = digit;
         self.candidates[index] = 0;
-        for peer in peers(index) {
+        let peer_indices = if self.variant == SudokuVariant::Classic {
+            peers(index).collect::<Vec<_>>()
+        } else {
+            variant_peers(index, self.variant)
+        };
+        for peer in peer_indices {
             self.candidates[peer] &= !bit;
             if self.grid.cells()[peer] == 0 && self.candidates[peer] == 0 {
                 return Err(RatingError::Contradiction);
@@ -209,41 +223,46 @@ impl SolverState {
     }
 
     pub(super) fn is_solved(&self) -> bool {
-        self.grid.is_complete_solution()
+        self.grid.is_complete_solution_variant(self.variant)
     }
 }
 
 pub fn rate_classic(grid: &Grid) -> Result<LogicRating, RatingError> {
-    rate_classic_inner(grid, None, false)
+    rate_variant_inner(grid, SudokuVariant::Classic, None, false)
+}
+
+pub fn rate_variant(grid: &Grid, variant: SudokuVariant) -> Result<LogicRating, RatingError> {
+    rate_variant_inner(grid, variant, None, false)
 }
 
 /// Rates a puzzle already certified to have exactly one solution by the generator.
 /// When logical techniques stall, uniqueness plus the known solution means the
 /// puzzle is solvable; repeating bounded search here only duplicates validation.
 fn rate_classic_known_unique(grid: &Grid) -> Result<LogicRating, RatingError> {
-    rate_classic_inner(grid, None, true)
+    rate_variant_inner(grid, SudokuVariant::Classic, None, true)
 }
 
 fn rate_classic_known_unique_cancellable(
     grid: &Grid,
     cancellation: &CancellationToken,
 ) -> Result<LogicRating, RatingError> {
-    rate_classic_inner(grid, Some(cancellation), true)
+    rate_variant_inner(grid, SudokuVariant::Classic, Some(cancellation), true)
 }
 
 pub fn rate_classic_cancellable(
     grid: &Grid,
     cancellation: &CancellationToken,
 ) -> Result<LogicRating, RatingError> {
-    rate_classic_inner(grid, Some(cancellation), false)
+    rate_variant_inner(grid, SudokuVariant::Classic, Some(cancellation), false)
 }
 
-fn rate_classic_inner(
+fn rate_variant_inner(
     grid: &Grid,
+    variant: SudokuVariant,
     cancellation: Option<&CancellationToken>,
     known_unique: bool,
 ) -> Result<LogicRating, RatingError> {
-    let mut state = SolverState::new(grid)?;
+    let mut state = SolverState::new_variant(grid, variant)?;
     let mut highest_technique = Technique::NakedSingle;
     let mut score = 0;
     let mut steps = 0_u16;
@@ -263,6 +282,7 @@ fn rate_classic_inner(
             let mut max_depth = 0;
             match find_solution(
                 &mut search_grid,
+                variant,
                 0,
                 &mut max_depth,
                 &mut searched_nodes,
@@ -312,7 +332,7 @@ pub fn generate_variant_at_difficulty(
     variant: SudokuVariant,
     max_attempts: u16,
 ) -> Result<RatedPuzzle, RatedGenerationError> {
-    generate_variant_at_difficulty_inner(seed, difficulty, variant, max_attempts, None)
+    generate_variant_at_difficulty_inner(seed, difficulty, variant, max_attempts, None, None)
 }
 
 pub fn generate_variant_at_difficulty_cancellable(
@@ -328,7 +348,34 @@ pub fn generate_variant_at_difficulty_cancellable(
         variant,
         max_attempts,
         Some(cancellation),
+        None,
     )
+}
+
+pub fn generate_variant_at_difficulty_with_exclusions(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    variant: SudokuVariant,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+    excluded_fingerprints: &HashSet<u64>,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    generate_variant_at_difficulty_inner(
+        seed,
+        difficulty,
+        variant,
+        max_attempts,
+        Some(cancellation),
+        Some(excluded_fingerprints),
+    )
+}
+
+fn variant_fingerprint_tag(variant: SudokuVariant) -> u64 {
+    match variant {
+        SudokuVariant::Classic => 0,
+        SudokuVariant::X => 0x5355_444f_4b55_5801,
+        SudokuVariant::Hyper => 0x5355_444f_4859_5001,
+    }
 }
 
 fn generate_variant_at_difficulty_inner(
@@ -337,67 +384,161 @@ fn generate_variant_at_difficulty_inner(
     variant: SudokuVariant,
     max_attempts: u16,
     cancellation: Option<&CancellationToken>,
+    excluded_fingerprints: Option<&HashSet<u64>>,
 ) -> Result<RatedPuzzle, RatedGenerationError> {
     if variant == SudokuVariant::Classic {
-        return generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, cancellation, None);
+        return generate_classic_at_difficulty_inner(
+            seed,
+            difficulty,
+            max_attempts,
+            cancellation,
+            excluded_fingerprints,
+        );
     }
     if max_attempts == 0 {
         return Err(RatedGenerationError::InvalidAttemptLimit);
     }
     let clue_targets: &[usize] = match difficulty {
-        ClassicDifficulty::Easy => &[40, 43, 46],
-        ClassicDifficulty::Medium => &[36, 39, 33],
-        ClassicDifficulty::Hard => &[30, 33, 27],
-        ClassicDifficulty::Expert => &[27, 30, 24],
-        ClassicDifficulty::Master => &[30, 27, 35],
-        ClassicDifficulty::Extreme => &[24, 27, 30, 21, 17],
+        ClassicDifficulty::Easy => &[40, 38, 35, 32],
+        ClassicDifficulty::Medium => &[24, 27, 30, 33],
+        ClassicDifficulty::Hard => &[24, 27, 30],
+        ClassicDifficulty::Expert => &[24, 27, 30],
+        ClassicDifficulty::Master => &[24, 27, 30],
+        ClassicDifficulty::Extreme => &[21, 24, 27, 17],
     };
-    for attempt in 0..max_attempts {
+    let tag = variant_fingerprint_tag(variant);
+
+    'attempts: for attempt in 0..max_attempts {
         if cancellation.is_some_and(CancellationToken::is_cancelled) {
             return Err(RatedGenerationError::Rating(RatingError::Cancelled));
         }
         let candidate_seed = seed.wrapping_add(u64::from(attempt));
-        let target = clue_targets[(candidate_seed % clue_targets.len() as u64) as usize];
+        let target_clues = clue_targets[(candidate_seed % clue_targets.len() as u64) as usize];
         let generated = match cancellation {
-            Some(token) => generate_unique_variant_cancellable(candidate_seed, target, variant, token),
-            None => generate_unique_variant(candidate_seed, target, variant),
+            Some(token) => {
+                generate_unique_variant_cancellable(candidate_seed, target_clues, variant, token)
+            }
+            None => generate_unique_variant(candidate_seed, target_clues, variant),
         };
         let mut puzzle = match generated {
             Ok(puzzle) => puzzle,
-            Err(GenerationError::Cancelled) => {
-                return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+            Err(GenerationError::InvalidClueTarget { .. }) => {
+                return Err(RatedGenerationError::Generation(
+                    GenerationError::InvalidClueTarget {
+                        target: target_clues,
+                    },
+                ));
             }
-            Err(_) => continue,
+            Err(GenerationError::TargetNotReached { .. } | GenerationError::NoSolutionFound) => {
+                continue;
+            }
+            Err(error @ GenerationError::Cancelled) => {
+                return Err(RatedGenerationError::Generation(error));
+            }
         };
-        let rating_result = match cancellation {
-            Some(token) => rate_classic_cancellable(&puzzle.puzzle, token),
-            None => rate_classic(&puzzle.puzzle),
-        };
-        let rating = match rating_result {
-            Ok(rating) if rating.difficulty == difficulty => rating,
-            Ok(_) | Err(RatingError::SearchLimitExceeded { .. }) => continue,
+        puzzle.generator_version = RATED_VARIANT_GENERATOR_VERSION;
+        let mut rating = match rate_variant_inner(&puzzle.puzzle, variant, cancellation, true) {
+            Ok(rating) => rating,
+            Err(RatingError::SearchLimitExceeded { .. }) => continue,
             Err(error) => return Err(RatedGenerationError::Rating(error)),
         };
-        let unique_count = match cancellation {
-            Some(token) => count_solutions_variant_cancellable(&puzzle.puzzle, 2, variant, token)
-                .map_err(|_| RatedGenerationError::Rating(RatingError::Cancelled))?,
-            None => crate::domain::sudoku::count_solutions_variant(&puzzle.puzzle, 2, variant),
-        };
-        if unique_count != 1 {
-            continue;
+
+        if rating.difficulty > difficulty {
+            let mut positions: Vec<usize> = (0..CELL_COUNT)
+                .filter(|&index| puzzle.puzzle.cells()[index] == 0)
+                .collect();
+            positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                candidate_seed.rotate_left(17),
+            ));
+
+            for index in positions {
+                if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+                }
+                let previous_rating = rating.clone();
+                puzzle.puzzle.cells_mut()[index] = puzzle.solution.cells()[index];
+                rating = match rate_variant_inner(&puzzle.puzzle, variant, cancellation, true) {
+                    Ok(rating) => rating,
+                    Err(RatingError::SearchLimitExceeded { .. }) => continue 'attempts,
+                    Err(error) => return Err(RatedGenerationError::Rating(error)),
+                };
+                if rating.difficulty <= difficulty {
+                    if rating.difficulty == difficulty {
+                        break;
+                    }
+                    puzzle.puzzle.cells_mut()[index] = 0;
+                    rating = previous_rating;
+                }
+            }
+        } else if rating.difficulty < difficulty {
+            let mut positions: Vec<usize> = (0..CELL_COUNT)
+                .filter(|&index| puzzle.puzzle.cells()[index] != 0)
+                .collect();
+            positions.shuffle(&mut ChaCha8Rng::seed_from_u64(
+                candidate_seed.rotate_right(11),
+            ));
+
+            for index in positions {
+                if cancellation.is_some_and(CancellationToken::is_cancelled) {
+                    return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+                }
+                let given = puzzle.puzzle.cells()[index];
+                puzzle.puzzle.cells_mut()[index] = 0;
+                let solution_count = match cancellation {
+                    Some(token) => {
+                        count_solutions_variant_cancellable(&puzzle.puzzle, 2, variant, token)
+                    }
+                    None => Ok(count_solutions_variant(&puzzle.puzzle, 2, variant)),
+                }
+                .map_err(|error| {
+                    if error == GenerationError::Cancelled {
+                        RatedGenerationError::Rating(RatingError::Cancelled)
+                    } else {
+                        RatedGenerationError::Generation(error)
+                    }
+                })?;
+                if solution_count != 1 {
+                    puzzle.puzzle.cells_mut()[index] = given;
+                    continue;
+                }
+
+                rating = match rate_variant_inner(&puzzle.puzzle, variant, cancellation, true) {
+                    Ok(rating) => rating,
+                    Err(RatingError::SearchLimitExceeded { .. }) => {
+                        puzzle.puzzle.cells_mut()[index] = given;
+                        continue 'attempts;
+                    }
+                    Err(error) => return Err(RatedGenerationError::Rating(error)),
+                };
+                if rating.difficulty == difficulty {
+                    break;
+                }
+                if rating.difficulty > difficulty {
+                    puzzle.puzzle.cells_mut()[index] = given;
+                    continue;
+                }
+            }
         }
-        puzzle.generator_version = RATED_VARIANT_GENERATOR_VERSION;
-        // Keep fingerprints distinct across the two variants for local
-        // deduplication, even when their clue layouts happen to match.
-        let tag = match variant {
-            SudokuVariant::X => 0x5355_444f_4b55_5801,
-            SudokuVariant::Hyper => 0x5355_444f_4859_5001,
-            SudokuVariant::Classic => 0,
-        };
-        puzzle.fingerprint = fingerprint(&puzzle.puzzle) ^ tag;
-        return Ok(RatedPuzzle { puzzle, rating, attempts: attempt + 1 });
+
+        if rating.difficulty == difficulty {
+            // Keep fingerprints distinct across the two variants for local
+            // deduplication, even when their clue layouts happen to match.
+            let candidate_fingerprint = fingerprint(&puzzle.puzzle) ^ tag;
+            if excluded_fingerprints.is_some_and(|set| set.contains(&candidate_fingerprint)) {
+                continue;
+            }
+            puzzle.fingerprint = candidate_fingerprint;
+            return Ok(RatedPuzzle {
+                puzzle,
+                rating,
+                attempts: attempt + 1,
+            });
+        }
     }
-    Err(RatedGenerationError::AttemptsExhausted { difficulty, attempts: max_attempts })
+    Err(RatedGenerationError::AttemptsExhausted {
+        difficulty,
+        attempts: max_attempts,
+    })
 }
 
 pub fn generate_classic_at_difficulty_cancellable(
@@ -639,7 +780,7 @@ pub(super) fn next_logical_deduction(
 }
 
 fn find_hidden_single(state: &SolverState) -> Option<(usize, u8)> {
-    for unit in units() {
+    for unit in units_for_variant(state.variant) {
         for digit in 1..=9 {
             let bit = 1 << digit;
             let mut locations = unit
@@ -731,6 +872,55 @@ fn apply_locked_candidates(state: &mut SolverState) -> Result<bool, RatingError>
             }
         }
     }
+
+    if state.variant != SudokuVariant::Classic {
+        let extras = extra_units(state.variant);
+        let classics = units();
+        for extra in &extras {
+            for digit in 1..=9 {
+                let bit = 1 << digit;
+                let locations: Vec<usize> = extra
+                    .iter()
+                    .copied()
+                    .filter(|&index| state.candidates[index] & bit != 0)
+                    .collect();
+                if locations.len() < 2 {
+                    continue;
+                }
+                for classic in &classics {
+                    if locations.iter().all(|index| classic.contains(index)) {
+                        for &index in classic {
+                            if !extra.contains(&index) && state.eliminate(index, bit)? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for classic in &classics {
+            for digit in 1..=9 {
+                let bit = 1 << digit;
+                let locations: Vec<usize> = classic
+                    .iter()
+                    .copied()
+                    .filter(|&index| state.candidates[index] & bit != 0)
+                    .collect();
+                if locations.len() < 2 {
+                    continue;
+                }
+                for extra in &extras {
+                    if locations.iter().all(|index| extra.contains(index)) {
+                        for &index in extra {
+                            if !classic.contains(&index) && state.eliminate(index, bit)? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Ok(false)
 }
 
@@ -744,7 +934,7 @@ fn common_box(locations: &[usize]) -> Option<(usize, usize)> {
 }
 
 fn apply_naked_subsets(state: &mut SolverState, size: usize) -> Result<bool, RatingError> {
-    for unit in units() {
+    for unit in units_for_variant(state.variant) {
         let eligible: Vec<usize> = unit
             .iter()
             .copied()
@@ -780,7 +970,7 @@ fn apply_naked_subsets(state: &mut SolverState, size: usize) -> Result<bool, Rat
 
 fn apply_hidden_subsets(state: &mut SolverState, size: usize) -> Result<bool, RatingError> {
     let digits: Vec<u8> = (1..=9).collect();
-    for unit in units() {
+    for unit in units_for_variant(state.variant) {
         let mut elimination = None;
         for_each_combination(&digits, size, &mut |selected| {
             let selected_mask: u16 = selected.iter().fold(0, |mask, &digit| mask | (1 << digit));
@@ -881,7 +1071,11 @@ fn apply_xy_wing(state: &mut SolverState) -> Result<bool, RatingError> {
         if pivot_mask.count_ones() != 2 {
             continue;
         }
-        let pivot_peers: Vec<usize> = peers(pivot).collect();
+        let pivot_peers: Vec<usize> = if state.variant == SudokuVariant::Classic {
+            peers(pivot).collect()
+        } else {
+            variant_peers(pivot, state.variant)
+        };
         for &first in &pivot_peers {
             let first_mask = state.candidates[first];
             if first_mask.count_ones() != 2 || first_mask & pivot_mask == 0 {
@@ -914,8 +1108,8 @@ fn apply_xy_wing(state: &mut SolverState) -> Result<bool, RatingError> {
                         && index != first
                         && index != second
                         && state.candidates[index] & wing_digit != 0
-                        && sees(index, first)
-                        && sees(index, second)
+                        && sees_variant(index, first, state.variant)
+                        && sees_variant(index, second, state.variant)
                         && state.eliminate(index, wing_digit)?
                     {
                         return Ok(true);
@@ -931,7 +1125,7 @@ fn apply_simple_coloring(state: &mut SolverState) -> Result<bool, RatingError> {
     for digit in 1..=9 {
         let bit = 1 << digit;
         let mut links = vec![Vec::new(); CELL_COUNT];
-        for unit in units() {
+        for unit in units_for_variant(state.variant) {
             let locations: Vec<usize> = unit
                 .iter()
                 .copied()
@@ -969,7 +1163,9 @@ fn apply_simple_coloring(state: &mut SolverState) -> Result<bool, RatingError> {
                         && component
                             .iter()
                             .skip(position + 1)
-                            .any(|&other| colors[other] == color && sees(index, other))
+                            .any(|&other| {
+                                colors[other] == color && sees_variant(index, other, state.variant)
+                            })
                 });
                 if has_conflict {
                     for &index in &component {
@@ -986,10 +1182,14 @@ fn apply_simple_coloring(state: &mut SolverState) -> Result<bool, RatingError> {
                 }
                 let sees_first = component
                     .iter()
-                    .any(|&colored| colors[colored] == 1 && sees(index, colored));
+                    .any(|&colored| {
+                        colors[colored] == 1 && sees_variant(index, colored, state.variant)
+                    });
                 let sees_second = component
                     .iter()
-                    .any(|&colored| colors[colored] == 2 && sees(index, colored));
+                    .any(|&colored| {
+                        colors[colored] == 2 && sees_variant(index, colored, state.variant)
+                    });
                 if sees_first && sees_second && state.eliminate(index, bit)? {
                     return Ok(true);
                 }
@@ -999,8 +1199,33 @@ fn apply_simple_coloring(state: &mut SolverState) -> Result<bool, RatingError> {
     Ok(false)
 }
 
-fn sees(first: usize, second: usize) -> bool {
-    peers(first).any(|peer| peer == second)
+fn sees_variant(first: usize, second: usize, variant: SudokuVariant) -> bool {
+    if first == second {
+        return false;
+    }
+    let r1 = first / 9;
+    let c1 = first % 9;
+    let r2 = second / 9;
+    let c2 = second % 9;
+    if r1 == r2 || c1 == c2 || (r1 / 3 == r2 / 3 && c1 / 3 == c2 / 3) {
+        return true;
+    }
+    match variant {
+        SudokuVariant::Classic => false,
+        SudokuVariant::X => {
+            (r1 == c1 && r2 == c2) || (r1 + c1 == 8 && r2 + c2 == 8)
+        }
+        SudokuVariant::Hyper => {
+            hyper_region_index(r1, c1)
+                .is_some_and(|region| hyper_region_index(r2, c2) == Some(region))
+        }
+    }
+}
+
+fn units_for_variant(variant: SudokuVariant) -> Vec<[usize; 9]> {
+    let mut all = units();
+    all.extend(extra_units(variant));
+    all
 }
 
 fn units() -> Vec<[usize; 9]> {
@@ -1059,6 +1284,7 @@ enum SearchResult {
 
 fn find_solution(
     grid: &mut Grid,
+    variant: SudokuVariant,
     depth: usize,
     max_depth: &mut usize,
     nodes: &mut usize,
@@ -1071,7 +1297,7 @@ fn find_solution(
     if *nodes > MAX_SEARCH_NODES {
         return SearchResult::LimitExceeded;
     }
-    let Some((index, candidates)) = best_empty_cell(grid) else {
+    let Some((index, candidates)) = best_empty_cell_variant(grid, variant) else {
         *max_depth = (*max_depth).max(depth);
         return SearchResult::Solved;
     };
@@ -1085,7 +1311,7 @@ fn find_solution(
             continue;
         }
         grid.cells_mut()[index] = digit;
-        match find_solution(grid, depth + 1, max_depth, nodes, cancellation) {
+        match find_solution(grid, variant, depth + 1, max_depth, nodes, cancellation) {
             SearchResult::Solved => return SearchResult::Solved,
             SearchResult::LimitExceeded | SearchResult::Cancelled => {
                 grid.cells_mut()[index] = 0;
@@ -1099,21 +1325,6 @@ fn find_solution(
         }
     }
     SearchResult::NoSolution
-}
-
-fn best_empty_cell(grid: &Grid) -> Option<(usize, u16)> {
-    let mut best: Option<(usize, u16, u32)> = None;
-    for index in 0..CELL_COUNT {
-        if grid.cells()[index] != 0 {
-            continue;
-        }
-        let candidates = ALL_DIGITS & !used_digits(grid, index);
-        let candidate_count = candidates.count_ones();
-        if best.is_none_or(|(_, _, best_count)| candidate_count < best_count) {
-            best = Some((index, candidates, candidate_count));
-        }
-    }
-    best.map(|(index, candidates, _)| (index, candidates))
 }
 
 #[cfg(test)]
@@ -1214,6 +1425,43 @@ mod tests {
                 .expect("reported seed should reproduce its rated puzzle");
             assert_eq!(generated.puzzle, regenerated.puzzle);
             assert_eq!(generated.rating, regenerated.rating);
+        }
+    }
+
+    #[test]
+    fn variant_rated_generator_produces_unique_puzzles_with_variant_rules() {
+        for variant in [SudokuVariant::X, SudokuVariant::Hyper] {
+            for difficulty in [
+                ClassicDifficulty::Easy,
+                ClassicDifficulty::Medium,
+                ClassicDifficulty::Hard,
+                ClassicDifficulty::Expert,
+                ClassicDifficulty::Master,
+                ClassicDifficulty::Extreme,
+            ] {
+                let generated =
+                    generate_variant_at_difficulty(10, difficulty, variant, 1_000)
+                        .unwrap_or_else(|err| {
+                            panic!("{variant:?} {difficulty:?} should generate: {err:?}")
+                        });
+                assert_eq!(generated.rating.difficulty, difficulty);
+                assert!(generated.puzzle.solution.is_complete_solution_variant(variant));
+                assert_eq!(
+                    count_solutions_variant(&generated.puzzle.puzzle, 2, variant),
+                    1
+                );
+                let excluded = HashSet::from([generated.puzzle.fingerprint]);
+                let dedup = generate_variant_at_difficulty_with_exclusions(
+                    10,
+                    difficulty,
+                    variant,
+                    1_000,
+                    &CancellationToken::default(),
+                    &excluded,
+                )
+                .expect("deduplicated variant puzzle should find a distinct candidate");
+                assert_ne!(dedup.puzzle.fingerprint, generated.puzzle.fingerprint);
+            }
         }
     }
 }

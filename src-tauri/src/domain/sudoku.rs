@@ -99,27 +99,7 @@ impl Grid {
     /// by the selected variant.
     pub fn validate_variant(&self, variant: SudokuVariant) -> Result<(), GridError> {
         self.validate()?;
-        let extra_units: Vec<Vec<usize>> = match variant {
-            SudokuVariant::Classic => Vec::new(),
-            SudokuVariant::X => vec![
-                (0..9).map(|offset| offset * 10).collect(),
-                (0..9).map(|offset| 8 + offset * 8).collect(),
-            ],
-            SudokuVariant::Hyper => [
-                (1..=3, 1..=3),
-                (1..=3, 5..=7),
-                (5..=7, 1..=3),
-                (5..=7, 5..=7),
-            ]
-            .into_iter()
-            .map(|(rows, columns)| {
-                rows.flat_map(|row| columns.clone().map(move |column| row * 9 + column))
-                    .collect()
-            })
-            .collect(),
-        };
-
-        for unit in extra_units {
+        for unit in extra_units(variant) {
             let mut seen = 0_u16;
             for index in unit {
                 let value = self.0[index];
@@ -138,6 +118,10 @@ impl Grid {
 
     pub fn is_complete_solution(&self) -> bool {
         self.0.iter().all(|&value| (1..=9).contains(&value)) && self.validate().is_ok()
+    }
+
+    pub fn is_complete_solution_variant(&self, variant: SudokuVariant) -> bool {
+        self.0.iter().all(|&value| (1..=9).contains(&value)) && self.validate_variant(variant).is_ok()
     }
 }
 
@@ -296,7 +280,12 @@ fn fill_randomly_variant(
     let Some((index, candidates)) = best_empty_cell_variant(grid, variant) else {
         return Ok(true);
     };
-    let mut digits: Vec<u8> = (1..=9).filter(|digit| candidates & (1 << digit) != 0).collect();
+    if candidates == 0 {
+        return Ok(false);
+    }
+    let mut digits: Vec<u8> = (1..=9)
+        .filter(|digit| candidates & (1 << digit) != 0)
+        .collect();
     digits.shuffle(rng);
     for digit in digits {
         grid.0[index] = digit;
@@ -435,6 +424,9 @@ fn count_solutions_variant_recursive(
         *count += 1;
         return true;
     };
+    if candidates == 0 {
+        return true;
+    }
     for digit in 1..=9 {
         if candidates & (1 << digit) == 0 {
             continue;
@@ -452,65 +444,184 @@ fn count_solutions_variant_recursive(
     true
 }
 
-fn best_empty_cell_variant(grid: &Grid, variant: SudokuVariant) -> Option<(usize, u16)> {
-    let mut best = None;
-    let mut best_count = u32::MAX;
-    for index in 0..CELL_COUNT {
-        if grid.0[index] != 0 {
+pub(super) fn best_empty_cell_variant(grid: &Grid, variant: SudokuVariant) -> Option<(usize, u16)> {
+    if variant == SudokuVariant::Classic {
+        return best_empty_cell(grid);
+    }
+
+    let mut row_masks = [0_u16; 9];
+    let mut column_masks = [0_u16; 9];
+    let mut box_masks = [0_u16; 9];
+    let mut diag_masks = [0_u16; 2];
+    let mut hyper_masks = [0_u16; 4];
+
+    for (index, &digit) in grid.0.iter().enumerate() {
+        if digit == 0 {
             continue;
         }
-        let candidates = ALL_DIGITS & !used_digits_variant(grid, index, variant);
+        let bit = 1 << digit;
+        let row = index / 9;
+        let column = index % 9;
+        row_masks[row] |= bit;
+        column_masks[column] |= bit;
+        box_masks[(row / 3) * 3 + column / 3] |= bit;
+        match variant {
+            SudokuVariant::Classic => {}
+            SudokuVariant::X => {
+                if row == column {
+                    diag_masks[0] |= bit;
+                }
+                if row + column == 8 {
+                    diag_masks[1] |= bit;
+                }
+            }
+            SudokuVariant::Hyper => {
+                if let Some(hyper_idx) = hyper_region_index(row, column) {
+                    hyper_masks[hyper_idx] |= bit;
+                }
+            }
+        }
+    }
+
+    let mut best: Option<(usize, u16, u32)> = None;
+    for (index, &cell_value) in grid.0.iter().enumerate() {
+        if cell_value != 0 {
+            continue;
+        }
+        let row = index / 9;
+        let column = index % 9;
+        let mut used = row_masks[row] | column_masks[column] | box_masks[(row / 3) * 3 + column / 3];
+        match variant {
+            SudokuVariant::Classic => {}
+            SudokuVariant::X => {
+                if row == column {
+                    used |= diag_masks[0];
+                }
+                if row + column == 8 {
+                    used |= diag_masks[1];
+                }
+            }
+            SudokuVariant::Hyper => {
+                if let Some(hyper_idx) = hyper_region_index(row, column) {
+                    used |= hyper_masks[hyper_idx];
+                }
+            }
+        }
+        let candidates = ALL_DIGITS & !used;
         let count = candidates.count_ones();
-        if count < best_count {
-            best = Some((index, candidates));
-            best_count = count;
+        if best.is_none_or(|(_, _, best_count)| count < best_count) {
+            best = Some((index, candidates, count));
             if count <= 1 {
                 break;
             }
         }
     }
-    best
+    best.map(|(index, candidates, _)| (index, candidates))
 }
 
-fn used_digits_variant(grid: &Grid, index: usize, variant: SudokuVariant) -> u16 {
-    peers(index)
-        .chain(variant_peers(index, variant))
-        .fold(0, |used, peer| {
-            let value = grid.0[peer];
-            if value == 0 { used } else { used | (1 << value) }
-        })
-}
-
-fn variant_peers(index: usize, variant: SudokuVariant) -> impl Iterator<Item = usize> {
+pub(super) fn used_digits_variant(grid: &Grid, index: usize, variant: SudokuVariant) -> u16 {
+    let mut used = used_digits(grid, index);
     let row = index / 9;
     let column = index % 9;
-    let mut extra = Vec::new();
     match variant {
         SudokuVariant::Classic => {}
         SudokuVariant::X => {
             if row == column {
-                extra.extend((0..9).map(|offset| offset * 10));
+                for offset in 0..9 {
+                    let peer = offset * 10;
+                    if peer != index && grid.0[peer] != 0 {
+                        used |= 1 << grid.0[peer];
+                    }
+                }
             }
             if row + column == 8 {
-                extra.extend((0..9).map(|offset| 8 + offset * 8));
+                for offset in 0..9 {
+                    let peer = 8 + offset * 8;
+                    if peer != index && grid.0[peer] != 0 {
+                        used |= 1 << grid.0[peer];
+                    }
+                }
             }
         }
         SudokuVariant::Hyper => {
-            if (1..=3).contains(&row) && (1..=3).contains(&column) {
-                extra.extend((1..=3).flat_map(|r| (1..=3).map(move |c| r * 9 + c)));
-            }
-            if (1..=3).contains(&row) && (5..=7).contains(&column) {
-                extra.extend((1..=3).flat_map(|r| (5..=7).map(move |c| r * 9 + c)));
-            }
-            if (5..=7).contains(&row) && (1..=3).contains(&column) {
-                extra.extend((5..=7).flat_map(|r| (1..=3).map(move |c| r * 9 + c)));
-            }
-            if (5..=7).contains(&row) && (5..=7).contains(&column) {
-                extra.extend((5..=7).flat_map(|r| (5..=7).map(move |c| r * 9 + c)));
+            if let Some(hyper_idx) = hyper_region_index(row, column) {
+                for peer in hyper_unit(hyper_idx) {
+                    if peer != index && grid.0[peer] != 0 {
+                        used |= 1 << grid.0[peer];
+                    }
+                }
             }
         }
     }
-    extra.into_iter().filter(move |&peer| peer != index)
+    used
+}
+
+pub(super) fn hyper_region_index(row: usize, column: usize) -> Option<usize> {
+    let row_group = match row {
+        1..=3 => 0,
+        5..=7 => 1,
+        _ => return None,
+    };
+    let column_group = match column {
+        1..=3 => 0,
+        5..=7 => 1,
+        _ => return None,
+    };
+    Some(row_group * 2 + column_group)
+}
+
+fn hyper_unit(region_index: usize) -> [usize; 9] {
+    let base_row = if region_index < 2 { 1 } else { 5 };
+    let base_col = if region_index.is_multiple_of(2) { 1 } else { 5 };
+    std::array::from_fn(|offset| (base_row + offset / 3) * 9 + base_col + offset % 3)
+}
+
+pub(super) fn extra_units(variant: SudokuVariant) -> Vec<[usize; 9]> {
+    match variant {
+        SudokuVariant::Classic => Vec::new(),
+        SudokuVariant::X => vec![
+            std::array::from_fn(|offset| offset * 10),
+            std::array::from_fn(|offset| 8 + offset * 8),
+        ],
+        SudokuVariant::Hyper => (0..4).map(hyper_unit).collect(),
+    }
+}
+
+pub(super) fn variant_peers(index: usize, variant: SudokuVariant) -> Vec<usize> {
+    let mut all: Vec<usize> = peers(index).collect();
+    let row = index / 9;
+    let column = index % 9;
+    match variant {
+        SudokuVariant::Classic => {}
+        SudokuVariant::X => {
+            if row == column {
+                for offset in 0..9 {
+                    let peer = offset * 10;
+                    if peer != index && !all.contains(&peer) {
+                        all.push(peer);
+                    }
+                }
+            }
+            if row + column == 8 {
+                for offset in 0..9 {
+                    let peer = 8 + offset * 8;
+                    if peer != index && !all.contains(&peer) {
+                        all.push(peer);
+                    }
+                }
+            }
+        }
+        SudokuVariant::Hyper => {
+            if let Some(hyper_idx) = hyper_region_index(row, column) {
+                for peer in hyper_unit(hyper_idx) {
+                    if peer != index && !all.contains(&peer) {
+                        all.push(peer);
+                    }
+                }
+            }
+        }
+    }
+    all
 }
 
 fn fill_randomly(
@@ -565,8 +676,8 @@ fn best_empty_cell(grid: &Grid) -> Option<(usize, u16)> {
 
     let mut best: Option<(usize, u16, u32)> = None;
 
-    for index in 0..CELL_COUNT {
-        if grid.0[index] != 0 {
+    for (index, &cell_value) in grid.0.iter().enumerate() {
+        if cell_value != 0 {
             continue;
         }
 
@@ -656,13 +767,14 @@ mod tests {
         assert_eq!(count_solutions_variant(&diagonal, 2, SudokuVariant::X), 0);
 
         let mut hyper = [0; CELL_COUNT];
-        hyper[13] = 7;
-        hyper[23] = 7;
+        // Cell 10 (r=1,c=1, box 0) and cell 30 (r=3,c=3, box 4) share only Hyper region 0.
+        hyper[10] = 7;
+        hyper[30] = 7;
         let hyper = Grid::from_cells(hyper).expect("classic units are valid");
         assert!(hyper.validate_variant(SudokuVariant::Classic).is_ok());
         assert_eq!(
             hyper.validate_variant(SudokuVariant::Hyper),
-            Err(GridError::DuplicateValue { index: 23, value: 7 })
+            Err(GridError::DuplicateValue { index: 30, value: 7 })
         );
         assert_eq!(count_solutions_variant(&hyper, 2, SudokuVariant::Hyper), 0);
     }
