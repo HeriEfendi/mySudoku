@@ -124,4 +124,22 @@ describe('SudokuBoard', () => {
     expect(paths).toContain('M 3 1 V 1.07')
     expect(paths).toContain('M 0 1.07 v 0.07')
   })
+
+  it('marks Sudoku X diagonals and Hyper Sudoku extra regions', () => {
+    const common = {
+      grid: Array.from({ length: 81 }, () => 0),
+      initialGrid: Array.from({ length: 81 }, () => 0),
+      selectedIndex: null,
+      activeDigit: null,
+    }
+    const xBoard = mount(SudokuBoard, { props: { ...common, variant: 'sudoku-x' } })
+    expect(xBoard.get('[data-cell-index="40"]').classes()).toContain('is-special-region')
+    expect(xBoard.get('[data-cell-index="1"]').classes()).not.toContain('is-special-region')
+    expect(xBoard.attributes('aria-label')).toContain('kedua diagonal')
+
+    const hyperBoard = mount(SudokuBoard, { props: { ...common, variant: 'hyper' } })
+    expect(hyperBoard.get('[data-cell-index="10"]').classes()).toContain('is-special-region')
+    expect(hyperBoard.get('[data-cell-index="0"]').classes()).not.toContain('is-special-region')
+    expect(hyperBoard.attributes('aria-label')).toContain('empat region')
+  })
 })
