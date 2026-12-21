@@ -134,12 +134,24 @@ describe('SudokuBoard', () => {
     }
     const xBoard = mount(SudokuBoard, { props: { ...common, variant: 'sudoku-x' } })
     expect(xBoard.get('[data-cell-index="40"]').classes()).toContain('is-special-region')
+    expect(xBoard.get('[data-cell-index="40"]').attributes('aria-label')).toContain('diagonal utama')
     expect(xBoard.get('[data-cell-index="1"]').classes()).not.toContain('is-special-region')
     expect(xBoard.attributes('aria-label')).toContain('kedua diagonal')
+    expect(xBoard.findAll('.variant-diagonal-overlay line')).toHaveLength(2)
+
+    const xSelected = mount(SudokuBoard, { props: { ...common, variant: 'sudoku-x', selectedIndex: 0 } })
+    expect(xSelected.get('[data-cell-index="80"]').classes()).toContain('is-related')
 
     const hyperBoard = mount(SudokuBoard, { props: { ...common, variant: 'hyper' } })
     expect(hyperBoard.get('[data-cell-index="10"]').classes()).toContain('is-special-region')
+    expect(hyperBoard.get('[data-cell-index="10"]').attributes('aria-label')).toContain('region tambahan')
     expect(hyperBoard.get('[data-cell-index="0"]').classes()).not.toContain('is-special-region')
     expect(hyperBoard.attributes('aria-label')).toContain('empat region')
+    expect(hyperBoard.findAll('.variant-hyper-overlay rect')).toHaveLength(4)
+
+    const hyperSelected = mount(SudokuBoard, { props: { ...common, variant: 'hyper', selectedIndex: 10 } })
+    expect(hyperSelected.get('[data-cell-index="30"]').classes()).toContain('is-related')
+    // Cell 23 (r=2, c=5, box 1) is in Hyper region 1 and shares no row/col/box with cell 10 (r=1, c=1, box 0).
+    expect(hyperSelected.get('[data-cell-index="23"]').classes()).not.toContain('is-related')
   })
 })

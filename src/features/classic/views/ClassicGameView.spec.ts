@@ -15,6 +15,7 @@ import {
   generateClassicRatedPuzzle,
   requestClassicHint,
   startClassicGame,
+  startVariantGame,
 } from '../api/classicGenerator'
 import {
   deleteActiveGame,
@@ -36,6 +37,7 @@ vi.mock('../api/classicGenerator', async (importOriginal) => {
     generateClassicRatedPuzzle: vi.fn<typeof generateClassicRatedPuzzle>(),
     requestClassicHint: vi.fn<typeof requestClassicHint>(),
     startClassicGame: vi.fn<typeof startClassicGame>(),
+    startVariantGame: vi.fn<typeof startVariantGame>(),
   }
 })
 vi.mock('../api/gameStorage', async (importOriginal) => {
@@ -107,6 +109,18 @@ describe('ClassicGameView', () => {
       highestTechnique: 'naked_single',
       ratingSteps: 10,
       attempts: 1,
+    })
+    vi.mocked(startVariantGame).mockResolvedValue({
+      puzzle: [...PUZZLE],
+      solution: [...SOLUTION],
+      seed: '202',
+      generatorVersion: 1,
+      fingerprint: '8888',
+      difficulty: 'hard',
+      difficultyRating: 180,
+      highestTechnique: 'x_wing',
+      ratingSteps: 14,
+      attempts: 3,
     })
     vi.mocked(generateClassicRatedPuzzle).mockResolvedValue({
       puzzle: [...PUZZLE], solution: [...SOLUTION], seed: '101', generatorVersion: 4,
@@ -423,5 +437,101 @@ describe('ClassicGameView', () => {
     await wrapper.get('.resume-card .primary-button').trigger('click')
     await flushPromises()
     expect(wrapper.find('.sudoku-board').exists()).toBe(true)
+  })
+
+  it('shows difficulty picker, variant rules, and proper mode label for Sudoku X and Hyper Sudoku setup', async () => {
+    vi.mocked(loadActiveGame).mockResolvedValue({
+      schemaVersion: 3,
+      mode: 'sudoku-x',
+      puzzleId: '8888',
+      seed: '202',
+      generatorVersion: 1,
+      fingerprint: '8888',
+      contentId: null,
+      contentItemId: null,
+      contentLevel: null,
+      difficulty: 'hard',
+      difficultyRating: 180,
+      highestTechnique: 'x_wing',
+      dailyDate: null,
+      timeLimitSeconds: null,
+      remainingSeconds: null,
+      timedOut: false,
+      killerCages: [],
+      puzzle: [...PUZZLE],
+      solution: [...SOLUTION],
+      entries: [...PUZZLE],
+      notes: Array.from({ length: 81 }, () => []),
+      elapsedSeconds: 30,
+      hintsUsed: 0,
+      mistakes: 0,
+      completed: false,
+      abandoned: false,
+      undoStack: [],
+      redoStack: [],
+    })
+
+    const wrapper = await mountClassicView({ mode: 'sudoku-x', setup: '1' })
+    expect(wrapper.get('.resume-card').text()).toContain('Sudoku X · Sulit')
+    expect(wrapper.find('[aria-label="Tingkat kesulitan Sudoku X"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('kedua diagonal utama')
+
+    await wrapper.get('.panel-actions .primary-button').trigger('click')
+    const confirmDialog = wrapper.findAll('dialog').find((d) => d.text().includes('Sudoku X'))!
+    expect(confirmDialog.text()).not.toContain('sudoku-x')
+    confirmDialog.element.returnValue = 'confirm'
+    await confirmDialog.trigger('close')
+    await flushPromises()
+
+    expect(startVariantGame).toHaveBeenCalledWith('sudoku-x', 'hard', 1000, expect.any(String), undefined)
+    expect(wrapper.find('.variant-diagonal-overlay').exists()).toBe(true)
+    expect(wrapper.find('.variant-rule-note').exists()).toBe(true)
+  })
+
+  it('deletes the active variant mode when recovering from corrupt storage', async () => {
+    vi.mocked(loadActiveGame).mockRejectedValueOnce(
+      new AppIpcError('STORAGE_CORRUPT_DATA', 'Snapshot Hyper rusak.', {
+        retryable: false,
+      }),
+    )
+
+    const wrapper = await mountClassicView({ mode: 'hyper', setup: '1' })
+    await wrapper.get('.banner-action').trigger('click')
+    await flushPromises()
+    expect(deleteActiveGame).toHaveBeenCalledWith('hyper')
+  })
+
+  it('passes variant parameter when requesting a hint in Hyper Sudoku', async () => {
+    vi.mocked(startVariantGame).mockResolvedValueOnce({
+      puzzle: [...PUZZLE],
+      solution: [...SOLUTION],
+      seed: '303',
+      generatorVersion: 1,
+      fingerprint: '7777',
+      difficulty: 'easy',
+      difficultyRating: 100,
+      highestTechnique: 'naked_single',
+      ratingSteps: 8,
+      attempts: 1,
+    })
+
+    const wrapper = await mountClassicView({ mode: 'hyper', setup: '1' })
+    await wrapper.get('.panel-actions .primary-button').trigger('click')
+    await flushPromises()
+
+    await wrapper.findAll('.tool-button').find((b) => b.text() === 'Petunjuk')!.trigger('click')
+    const dialog = wrapper.findAll('dialog')[0]!.element as HTMLDialogElement
+    dialog.returnValue = 'confirm'
+    await wrapper.findAll('dialog')[0]!.trigger('close')
+    await flushPromises()
+
+    expect(requestClassicHint).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.any(Array),
+      expect.any(Array),
+      null,
+      'hyper',
+    )
+    expect(wrapper.find('.variant-hyper-overlay').exists()).toBe(true)
   })
 })
