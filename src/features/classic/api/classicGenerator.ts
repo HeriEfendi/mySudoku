@@ -131,17 +131,30 @@ export async function requestClassicHint(
   solution: number[],
   entries: number[],
   preferredIndex?: number | null,
+  variant?: 'sudoku-x' | 'hyper',
 ): Promise<HintDto> {
-  const hint = await invokeCommand<HintDto>(
-    'request_classic_hint',
-    {
-      puzzle,
-      solution,
-      entries,
-      preferredIndex: preferredIndex ?? null,
-    },
-    'Petunjuk gagal dibuat.',
-  )
+  const hint = variant
+    ? await invokeCommand<HintDto>(
+        'request_variant_hint',
+        {
+          variant,
+          puzzle,
+          solution,
+          entries,
+          preferredIndex: preferredIndex ?? null,
+        },
+        'Petunjuk variasi Sudoku gagal dibuat.',
+      )
+    : await invokeCommand<HintDto>(
+        'request_classic_hint',
+        {
+          puzzle,
+          solution,
+          entries,
+          preferredIndex: preferredIndex ?? null,
+        },
+        'Petunjuk gagal dibuat.',
+      )
   if (
     !Number.isInteger(hint.index) ||
     hint.index < 0 ||

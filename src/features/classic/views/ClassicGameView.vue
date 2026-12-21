@@ -244,31 +244,6 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', handleKeydown)
-  const mode = typeof route.query.mode === 'string' ? route.query.mode : 'classic'
-  const isVariantMode = mode === 'sudoku-x' || mode === 'hyper'
-  const isSetupMode = route.query.setup === '1' && (mode === 'classic' || isVariantMode) && route.query.start !== '1'
-
-  if (isSetupMode) {
-    if (isTauri()) {
-      try {
-        const saved = await loadActiveGame(mode)
-        if (saved && !saved.completed) {
-          savedUnfinishedSnapshot.value = saved
-          game.selectedDifficulty.value = saved.difficulty as ClassicDifficulty
-        }
-      } catch (cause) {
-        const appError = toAppIpcError(cause, 'Progres lokal gagal dipulihkan.')
-        game.errorMessage.value = appError.message
-        game.needsStorageReset.value =
-          appError.code === 'STORAGE_CORRUPT_DATA' ||
-          appError.code === 'STORAGE_UNSUPPORTED_SCHEMA'
-      }
-    }
-    return
-  }
-
 function startCountdownTimer() {
   if (countdownHandle !== null) {
     clearInterval(countdownHandle)
@@ -297,6 +272,36 @@ function startCountdownTimer() {
   }, 1000)
 }
 
+async function initializeFromRoute() {
+  const mode = typeof route.query.mode === 'string' ? route.query.mode : 'classic'
+  const isVariantMode = mode === 'sudoku-x' || mode === 'hyper'
+  const isSetupMode = route.query.setup === '1' && (mode === 'classic' || isVariantMode) && route.query.start !== '1'
+
+  if (isSetupMode) {
+    game.activeSnapshot.value = null
+    game.completed.value = false
+    game.errorMessage.value = ''
+    game.statusMessage.value = ''
+    game.needsStorageReset.value = false
+    savedUnfinishedSnapshot.value = null
+    if (isTauri()) {
+      try {
+        const saved = await loadActiveGame(mode)
+        if (saved && !saved.completed) {
+          savedUnfinishedSnapshot.value = saved
+          game.selectedDifficulty.value = saved.difficulty as ClassicDifficulty
+        }
+      } catch (cause) {
+        const appError = toAppIpcError(cause, 'Progres lokal gagal dipulihkan.')
+        game.errorMessage.value = appError.message
+        game.needsStorageReset.value =
+          appError.code === 'STORAGE_CORRUPT_DATA' ||
+          appError.code === 'STORAGE_UNSUPPORTED_SCHEMA'
+      }
+    }
+    return
+  }
+
   await game.restoreActiveGame(mode)
   if (mode === 'timed' && game.activeSnapshot.value) {
     startCountdownTimer()
@@ -321,9 +326,11 @@ function startCountdownTimer() {
         const seed = typeof route.query.seed === 'string' ? route.query.seed : undefined
         const query = contentId && contentItemId && contentLevel
           ? { ...(mode === 'timed' ? { mode: 'timed' } : {}), contentId, contentItemId, contentLevel: String(contentLevel), ...(seed ? { seed } : {}) }
-          : {}
+          : isVariantMode
+            ? { mode }
+            : {}
         await router.replace({ path: '/classic', query })
-        const gameMode = mode === 'sudoku-x' || mode === 'hyper' ? mode : 'classic'
+        const gameMode = isVariantMode ? mode : 'classic'
         await game.startNewGame(validOption.value, querySeed, contentId, contentItemId, contentLevel, queryTimeLimit, gameMode)
         if (game.activeSnapshot.value?.mode === 'timed') startCountdownTimer()
         pendingDifficulty.value = null
@@ -331,7 +338,21 @@ function startCountdownTimer() {
       }
     }
   }
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleKeydown)
+  await initializeFromRoute()
 })
+
+watch(
+  () => [route.query.mode, route.query.setup] as const,
+  ([nextMode, nextSetup], [prevMode, prevSetup]) => {
+    if (nextSetup === '1' && (nextMode !== prevMode || nextSetup !== prevSetup)) {
+      void initializeFromRoute()
+    }
+  },
+)
 
 watch(() => game.completed.value, async (completed) => {
   if (!completed) {
@@ -424,7 +445,7 @@ onBeforeUnmount(() => {
       "
       @action="
         game.needsStorageReset.value
-          ? game.resetCorruptGame()
+          ? game.resetCorruptGame(currentMode)
           : retryCurrentGame()
       "
     />
@@ -495,11 +516,11 @@ onBeforeUnmount(() => {
       <aside
         class="side-panel"
         :class="{ 'is-hidden-portrait': game.hasActiveGame.value && !game.completed.value }"
-        aria-label="Pengaturan permainan Classic"
+        :aria-label="`Pengaturan permainan ${modeLabel}`"
       >
         <div v-if="!game.hasActiveGame.value && savedUnfinishedSnapshot" class="panel-card resume-card">
           <p class="eyebrow">PERMAINAN AKTIF</p>
-          <h2>Classic · {{ classicDifficultyLabel(savedUnfinishedSnapshot.difficulty) }}</h2>
+          <h2>{{ modeLabel }} · {{ classicDifficultyLabel(savedUnfinishedSnapshot.difficulty) }}</h2>
           <p class="panel-hint">
             {{ savedFilledCount }}/81 sel terisi · Waktu <strong>{{ formatDuration(savedUnfinishedSnapshot.elapsedSeconds) }}</strong>
             · Petunjuk {{ savedUnfinishedSnapshot.hintsUsed }}
@@ -517,14 +538,14 @@ onBeforeUnmount(() => {
         <div v-if="!game.hasActiveGame.value || game.completed.value" class="panel-card">
           <h2>Permainan Baru</h2>
           <p class="panel-hint">
-            Pilih tingkat kesulitan. Puzzle dibuat lokal dengan verifikasi solusi unik.
+            {{ variantRuleDescription || 'Pilih tingkat kesulitan. Puzzle dibuat lokal dengan verifikasi solusi unik.' }}
           </p>
           <DifficultyPicker
-            v-if="currentMode === 'classic'"
+            v-if="['classic', 'sudoku-x', 'hyper'].includes(currentMode)"
             v-model="game.selectedDifficulty.value"
             :options="CLASSIC_DIFFICULTY_OPTIONS"
             :disabled="game.isGenerating.value"
-            aria-label="Tingkat kesulitan Classic"
+            :aria-label="`Tingkat kesulitan ${modeLabel}`"
           />
 
           <div class="panel-actions">
@@ -579,8 +600,8 @@ onBeforeUnmount(() => {
 
     <ConfirmDialog
       :open="showRestartConfirm"
-      :title="currentMode === 'classic' ? 'Mulai ulang permainan?' : 'Mulai tantangan baru?'"
-      :message="`Permainan ${currentMode} saat ini belum selesai. Progres yang belum selesai akan digantikan.`"
+      :title="['classic', 'sudoku-x', 'hyper'].includes(currentMode) ? 'Mulai ulang permainan?' : 'Mulai tantangan baru?'"
+      :message="`Permainan ${modeLabel} saat ini belum selesai. Progres yang belum selesai akan digantikan.`"
       confirm-label="Mulai baru"
       cancel-label="Lanjut main"
       :danger="true"
@@ -836,6 +857,15 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--color-surface) 78%, var(--color-accent-soft));
 }
 
+.variant-rule-note {
+  width: min(100%, 31rem);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
 .board-column {
   display: flex;
   min-width: 0;
@@ -954,7 +984,16 @@ onBeforeUnmount(() => {
   }
 
   .classic-page.is-playing .play-layout,
-  .classic-page.is-playing .board-column {
+  .classic-page.is-playing .variant-rule-note {
+  width: min(100%, 31rem);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.board-column {
     flex: 0 0 auto;
   }
 
@@ -973,7 +1012,16 @@ onBeforeUnmount(() => {
     align-self: stretch;
   }
 
-  .board-column {
+  .variant-rule-note {
+  width: min(100%, 31rem);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.board-column {
     flex: 1;
     width: 100%;
     align-self: stretch;

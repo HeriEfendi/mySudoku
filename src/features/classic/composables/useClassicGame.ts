@@ -31,6 +31,15 @@ function cloneNotes(notes: number[][]): number[][] {
   return notes.map((cellNotes) => [...cellNotes])
 }
 
+function modeDisplayLabel(mode: string): string {
+  if (mode === 'killer') return 'Killer'
+  if (mode === 'daily') return 'Daily'
+  if (mode === 'timed') return 'Tantangan Waktu'
+  if (mode === 'sudoku-x') return 'Sudoku X'
+  if (mode === 'hyper') return 'Hyper Sudoku'
+  return 'Classic'
+}
+
 export function useClassicGame() {
   const activeSnapshot = ref<ActiveGameSnapshot | null>(null)
   const selectedDifficulty = ref<ClassicDifficulty>('easy')
@@ -170,7 +179,11 @@ export function useClassicGame() {
       statusMessage.value =
         base.mode === 'killer'
           ? 'Selamat! Puzzle Killer berhasil diselesaikan.'
-          : 'Selamat! Puzzle berhasil diselesaikan.'
+          : base.mode === 'sudoku-x'
+            ? 'Selamat! Puzzle Sudoku X berhasil diselesaikan.'
+            : base.mode === 'hyper'
+              ? 'Selamat! Puzzle Hyper Sudoku berhasil diselesaikan.'
+              : 'Selamat! Puzzle berhasil diselesaikan.'
       persistSnapshot()
       if (recordStatsOnSolve && isTauri()) {
         try {
@@ -193,7 +206,12 @@ export function useClassicGame() {
       statusMessage.value =
         'Papan sudah penuh, tetapi masih ada angka yang belum tepat. Periksa sel bertanda silang.'
     } else if (evaluation.conflictingCells.length > 0) {
-      statusMessage.value = 'Ada konflik angka pada baris, kolom, atau kotak 3×3.'
+      statusMessage.value =
+        base.mode === 'sudoku-x'
+          ? 'Ada konflik angka pada baris, kolom, kotak 3×3, atau diagonal utama.'
+          : base.mode === 'hyper'
+            ? 'Ada konflik angka pada baris, kolom, kotak 3×3, atau region tambahan.'
+            : 'Ada konflik angka pada baris, kolom, atau kotak 3×3.'
     } else {
       statusMessage.value = ''
     }
@@ -226,15 +244,7 @@ export function useClassicGame() {
       hydrateSnapshot(snapshot)
       await evaluateBoardState(false)
       if (!completed.value && !statusMessage.value) {
-        const modeLabel =
-          mode === 'killer'
-            ? 'Killer'
-            : mode === 'daily'
-              ? 'Daily'
-              : mode === 'timed'
-                ? 'Tantangan Waktu'
-                : 'Classic'
-        statusMessage.value = `Permainan ${modeLabel} sebelumnya dipulihkan.`
+        statusMessage.value = `Permainan ${modeDisplayLabel(mode)} sebelumnya dipulihkan.`
       }
     } catch (error) {
       const appError = toAppIpcError(error, 'Progres lokal gagal dipulihkan.')
@@ -312,7 +322,10 @@ export function useClassicGame() {
       hydrateSnapshot(snapshot)
       persistSnapshot()
     } catch (error) {
-      const appError = toAppIpcError(error, 'Generator gagal membuat puzzle Classic.')
+      const appError = toAppIpcError(
+        error,
+        `Generator gagal membuat puzzle ${modeDisplayLabel(gameMode)}.`,
+      )
       if (appError.code === 'CANCELLED') {
         statusMessage.value = 'Pembuatan puzzle dibatalkan.'
       } else {
@@ -467,11 +480,16 @@ export function useClassicGame() {
     if (completed.value || isGenerating.value || !activeSnapshot.value) return
     errorMessage.value = ''
     try {
+      const variant =
+        activeSnapshot.value.mode === 'sudoku-x' || activeSnapshot.value.mode === 'hyper'
+          ? activeSnapshot.value.mode
+          : undefined
       const hint = await requestClassicHint(
         activeSnapshot.value.puzzle,
         activeSnapshot.value.solution,
         entries.value,
         selectedIndex.value,
+        variant,
       )
       if ((activeSnapshot.value.puzzle[hint.index] ?? 0) !== 0) return
 

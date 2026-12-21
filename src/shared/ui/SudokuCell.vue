@@ -16,6 +16,7 @@ const props = withDefaults(
     disabled?: boolean
     cageTarget?: number | null
     specialRegion?: boolean
+    specialRegionLabel?: string
   }>(),
   {
     notes: () => [],
@@ -24,6 +25,7 @@ const props = withDefaults(
     disabled: false,
     cageTarget: null,
     specialRegion: false,
+    specialRegionLabel: '',
   },
 )
 
@@ -41,9 +43,10 @@ const accessibleLabel = computed(() => {
         ? `kosong, catatan ${props.notes.join(' ')}`
         : 'kosong'
   const lockPart = props.fixed ? ', angka awal terkunci' : ''
+  const regionPart = props.specialRegionLabel ? `, ${props.specialRegionLabel}` : ''
   const conflictPart = props.conflicting ? ', konflik aturan' : ''
   const wrongPart = props.wrong ? ', jawaban belum tepat' : ''
-  return `Baris ${row}, kolom ${col}, ${valuePart}${lockPart}${conflictPart}${wrongPart}`
+  return `Baris ${row}, kolom ${col}, ${valuePart}${lockPart}${regionPart}${conflictPart}${wrongPart}`
 })
 </script>
 
@@ -118,15 +121,15 @@ const accessibleLabel = computed(() => {
 }
 
 .sudoku-cell.is-special-region {
-  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-accent) 8%, transparent) 5px 7px);
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-accent) 10%, transparent) 5px 7px);
 }
 
 .sudoku-cell.is-related {
-  background: var(--color-surface-muted);
+  background-color: var(--color-surface-muted);
 }
 
 .sudoku-cell.is-match {
-  background: var(--color-match-bg);
+  background-color: var(--color-match-bg);
   color: var(--color-match-ink);
 }
 
@@ -138,18 +141,18 @@ const accessibleLabel = computed(() => {
 
 .sudoku-cell.is-selected {
   z-index: 1;
-  background: var(--color-selected-bg);
+  background-color: var(--color-selected-bg);
   box-shadow: inset 0 0 0 2.5px var(--color-selected-ring);
   color: var(--color-selected-ink);
 }
 
 .sudoku-cell.is-conflicting {
-  background: var(--color-danger-soft);
+  background-color: var(--color-danger-soft);
   color: var(--color-danger);
 }
 
 .sudoku-cell.is-wrong {
-  background: var(--color-danger-soft);
+  background-color: var(--color-danger-soft);
   box-shadow: inset 0 0 0 2px dashed var(--color-danger);
   color: var(--color-danger);
 }

@@ -172,6 +172,20 @@ function isSpecialRegion(index: number): boolean {
   return false
 }
 
+function specialRegionLabel(index: number): string {
+  if (!isSpecialRegion(index)) return ''
+  if (props.variant === 'sudoku-x') return 'diagonal utama'
+  if (props.variant === 'hyper') return 'region tambahan'
+  return ''
+}
+
+const hyperRegions = [
+  { x: 1, y: 1 },
+  { x: 5, y: 1 },
+  { x: 1, y: 5 },
+  { x: 5, y: 5 },
+] as const
+
 function moveSelection(event: KeyboardEvent) {
   if (props.selectedIndex === null) return
 
@@ -216,8 +230,35 @@ function moveSelection(event: KeyboardEvent) {
       :disabled="disabled"
       :cage-target="cageTarget(index)"
       :special-region="isSpecialRegion(index)"
+      :special-region-label="specialRegionLabel(index)"
       @select="emit('select', $event)"
     />
+    <svg
+      v-if="variant === 'sudoku-x'"
+      class="variant-overlay variant-diagonal-overlay"
+      viewBox="0 0 9 9"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <line x1="0" y1="0" x2="9" y2="9" />
+      <line x1="9" y1="0" x2="0" y2="9" />
+    </svg>
+    <svg
+      v-else-if="variant === 'hyper'"
+      class="variant-overlay variant-hyper-overlay"
+      viewBox="0 0 9 9"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <rect
+        v-for="(region, regionIndex) in hyperRegions"
+        :key="regionIndex"
+        :x="region.x"
+        :y="region.y"
+        width="3"
+        height="3"
+      />
+    </svg>
     <svg v-if="cages.length" class="cage-overlay" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true">
       <path v-for="(path, index) in cageBorderPaths" :key="index" :d="path" />
     </svg>
@@ -238,8 +279,11 @@ function moveSelection(event: KeyboardEvent) {
   touch-action: manipulation;
 }
 
-.cage-overlay { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cage-overlay,
+.variant-overlay { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .cage-overlay path { fill: none; stroke: var(--color-ink-muted); stroke-width: 1.5px; stroke-dasharray: 5px 4px; stroke-linecap: butt; vector-effect: non-scaling-stroke; }
+.variant-diagonal-overlay line { stroke: color-mix(in srgb, var(--color-accent) 42%, transparent); stroke-width: 2px; stroke-dasharray: 6px 5px; vector-effect: non-scaling-stroke; }
+.variant-hyper-overlay rect { fill: none; stroke: color-mix(in srgb, var(--color-accent) 48%, transparent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 
 .sudoku-board[aria-disabled='true'] {
   opacity: 0.72;
