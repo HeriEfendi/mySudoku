@@ -26,6 +26,8 @@ const MODE_LABELS: Record<string, string> = {
   daily: 'Daily Challenge',
   timed: 'Turnamen Berwaktu',
   killer: 'Killer Sudoku',
+  'sudoku-x': 'Sudoku X',
+  hyper: 'Hyper Sudoku',
 }
 
 const stats = ref<GameModeStatDto[]>([])
@@ -49,7 +51,7 @@ const totals = computed(() =>
 )
 
 const groupedModes = computed(() => {
-  const order = ['classic', 'killer', 'daily', 'timed']
+  const order = ['classic', 'sudoku-x', 'hyper', 'killer', 'daily', 'timed']
   const present = new Set(stats.value.map((item) => item.mode))
   return order
     .filter((mode) => present.has(mode))

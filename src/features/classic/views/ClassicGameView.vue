@@ -52,6 +52,7 @@ const difficultyLabel = computed(() =>
   classicDifficultyLabel(game.activeSnapshot.value?.difficulty ?? game.selectedDifficulty.value),
 )
 const currentMode = computed(() => game.activeSnapshot.value?.mode ?? (typeof route.query.mode === 'string' ? route.query.mode : 'classic'))
+const activeVariant = computed(() => currentMode.value === 'sudoku-x' || currentMode.value === 'hyper' ? currentMode.value : 'classic')
 const activeContentRoute = computed(() => {
   const id = currentContentId()
   if (id === CITY_CAMPAIGN_PROGRESS_ID) return '/cities'
@@ -64,7 +65,14 @@ const modeLabel = computed(() => {
   if (id === TOURNAMENT_PROGRESS_ID) return 'Turnamen Berwaktu'
   if (currentMode.value === 'daily') return 'Daily Challenge'
   if (currentMode.value === 'timed') return 'Turnamen Berwaktu'
+  if (currentMode.value === 'sudoku-x') return 'Sudoku X'
+  if (currentMode.value === 'hyper') return 'Hyper Sudoku'
   return 'Classic'
+})
+const variantRuleDescription = computed(() => {
+  if (activeVariant.value === 'sudoku-x') return 'Isi tiap baris, kolom, kotak 3×3, dan kedua diagonal utama dengan angka 1–9 tanpa pengulangan.'
+  if (activeVariant.value === 'hyper') return 'Isi tiap baris, kolom, kotak 3×3, dan empat region bergaris dengan angka 1–9 tanpa pengulangan.'
+  return ''
 })
 const resultActionLabel = computed(() => {
   const id = currentContentId()
@@ -97,7 +105,7 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
     (contentId
       ? game.activeSnapshot.value?.seed ?? (typeof route.query.seed === 'string' ? route.query.seed : undefined)
       : undefined)
-  if (currentMode.value !== 'classic') {
+  if (!['classic', 'sudoku-x', 'hyper'].includes(currentMode.value)) {
     pendingRestartMode.value = currentMode.value
     if (game.isUnfinishedGame.value) showRestartConfirm.value = true
     else confirmNewGame()
@@ -111,7 +119,7 @@ function requestNewGame(difficulty: ClassicDifficulty = game.selectedDifficulty.
   }
   resultDismissed.value = false
   savedUnfinishedSnapshot.value = null
-  void game.startNewGame(difficulty, requestedSeed, contentId, currentContentItemId(), currentContentLevel())
+  void game.startNewGame(difficulty, requestedSeed, contentId, currentContentItemId(), currentContentLevel(), null, activeVariant.value)
 }
 
 function currentContentId(): string | undefined {
@@ -139,16 +147,18 @@ async function confirmNewGame() {
   const target = pendingDifficulty.value ?? game.selectedDifficulty.value
   showRestartConfirm.value = false
   pendingDifficulty.value = null
-  await router.replace({ path: '/classic' })
-  void game.startNewGame(target, pendingSeed.value, currentContentId(), currentContentItemId(), currentContentLevel())
+  const mode = activeVariant.value
+  await router.replace({ path: '/classic', query: mode === 'classic' ? {} : { mode } })
+  void game.startNewGame(target, pendingSeed.value, currentContentId(), currentContentItemId(), currentContentLevel(), null, mode)
   pendingSeed.value = undefined
 }
 
 async function resumeSavedClassic() {
   if (!savedUnfinishedSnapshot.value || game.isGenerating.value) return
   savedUnfinishedSnapshot.value = null
-  await router.replace({ path: '/classic' })
-  await game.restoreActiveGame('classic')
+  const mode = activeVariant.value
+  await router.replace({ path: '/classic', query: mode === 'classic' ? {} : { mode } })
+  await game.restoreActiveGame(mode)
 }
 
 function cancelNewGame() {
@@ -160,7 +170,7 @@ function cancelNewGame() {
 
 function retryCurrentGame() {
   const seed = typeof route.query.seed === 'string' ? route.query.seed : undefined
-  void game.startNewGame(game.selectedDifficulty.value, seed, currentContentId(), currentContentItemId(), currentContentLevel())
+  void game.startNewGame(game.selectedDifficulty.value, seed, currentContentId(), currentContentItemId(), currentContentLevel(), null, activeVariant.value)
 }
 
 function confirmSurrender() {
@@ -237,12 +247,13 @@ function handleKeydown(event: KeyboardEvent) {
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
   const mode = typeof route.query.mode === 'string' ? route.query.mode : 'classic'
-  const isSetupMode = route.query.setup === '1' && mode === 'classic' && route.query.start !== '1'
+  const isVariantMode = mode === 'sudoku-x' || mode === 'hyper'
+  const isSetupMode = route.query.setup === '1' && (mode === 'classic' || isVariantMode) && route.query.start !== '1'
 
   if (isSetupMode) {
     if (isTauri()) {
       try {
-        const saved = await loadActiveGame('classic')
+        const saved = await loadActiveGame(mode)
         if (saved && !saved.completed) {
           savedUnfinishedSnapshot.value = saved
           game.selectedDifficulty.value = saved.difficulty as ClassicDifficulty
@@ -312,7 +323,8 @@ function startCountdownTimer() {
           ? { ...(mode === 'timed' ? { mode: 'timed' } : {}), contentId, contentItemId, contentLevel: String(contentLevel), ...(seed ? { seed } : {}) }
           : {}
         await router.replace({ path: '/classic', query })
-        await game.startNewGame(validOption.value, querySeed, contentId, contentItemId, contentLevel, queryTimeLimit)
+        const gameMode = mode === 'sudoku-x' || mode === 'hyper' ? mode : 'classic'
+        await game.startNewGame(validOption.value, querySeed, contentId, contentItemId, contentLevel, queryTimeLimit, gameMode)
         if (game.activeSnapshot.value?.mode === 'timed') startCountdownTimer()
         pendingDifficulty.value = null
         pendingSeed.value = undefined
@@ -442,6 +454,7 @@ onBeforeUnmount(() => {
 
     <section class="play-layout" :class="{ 'is-setup': !game.hasActiveGame.value }">
       <div v-if="game.hasActiveGame.value" class="board-column">
+        <p v-if="variantRuleDescription" class="meta-line variant-rule-note">{{ variantRuleDescription }}</p>
         <SudokuBoard
           :grid="game.entries.value"
           :initial-grid="game.initialGrid.value"
@@ -450,6 +463,7 @@ onBeforeUnmount(() => {
           :active-digit="game.activeDigit.value"
           :conflicting-indices="game.conflictingIndices.value"
           :wrong-indices="game.wrongIndices.value"
+          :variant="activeVariant"
           :disabled="!game.hasActiveGame.value || game.completed.value || game.isGenerating.value"
           @select="game.selectCell"
         />

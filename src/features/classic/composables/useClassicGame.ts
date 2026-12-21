@@ -11,6 +11,7 @@ import {
   generateClassicRatedPuzzle,
   requestClassicHint,
   startClassicGame,
+  startVariantGame,
   type ClassicDifficulty,
 } from '../api/classicGenerator'
 import type { GameMoveSnapshot } from '../api/GameMoveSnapshot'
@@ -140,7 +141,8 @@ export function useClassicGame() {
     const base = activeSnapshot.value
     if (!base) return
 
-    const evaluation = await evaluateClassicBoard(base.puzzle, base.solution, entries.value)
+    const variant = base.mode === 'sudoku-x' || base.mode === 'hyper' ? base.mode : undefined
+    const evaluation = await evaluateClassicBoard(base.puzzle, base.solution, entries.value, variant)
     conflictingIndices.value = evaluation.conflictingCells
     wrongIndices.value = evaluation.wrongCells
 
@@ -261,6 +263,7 @@ export function useClassicGame() {
     contentItemId?: string,
     contentLevel?: number,
     timeLimitSeconds?: number | null,
+    gameMode: string = 'classic',
   ): Promise<void> {
     errorMessage.value = ''
     statusMessage.value = ''
@@ -271,12 +274,14 @@ export function useClassicGame() {
     generationRequestId = requestId
 
     try {
-      const generated = contentId && seed
+      const generated = gameMode === 'sudoku-x' || gameMode === 'hyper'
+        ? await startVariantGame(gameMode, difficulty, CLASSIC_DEFAULT_MAX_ATTEMPTS, requestId, seed)
+        : contentId && seed
         ? await generateClassicRatedPuzzle(seed, difficulty, CLASSIC_DEFAULT_MAX_ATTEMPTS, requestId)
         : await startClassicGame(difficulty, CLASSIC_DEFAULT_MAX_ATTEMPTS, requestId, seed)
       const snapshot: ActiveGameSnapshot = {
         schemaVersion: SNAPSHOT_SCHEMA_VERSION,
-        mode: timeLimitSeconds ? 'timed' : 'classic',
+        mode: timeLimitSeconds ? 'timed' : gameMode,
         puzzleId: generated.fingerprint,
         seed: generated.seed,
         generatorVersion: generated.generatorVersion,

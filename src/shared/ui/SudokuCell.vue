@@ -15,6 +15,7 @@ const props = withDefaults(
     highlightedNoteDigit?: number | null
     disabled?: boolean
     cageTarget?: number | null
+    specialRegion?: boolean
   }>(),
   {
     notes: () => [],
@@ -22,6 +23,7 @@ const props = withDefaults(
     highlightedNoteDigit: null,
     disabled: false,
     cageTarget: null,
+    specialRegion: false,
   },
 )
 
@@ -60,6 +62,7 @@ const accessibleLabel = computed(() => {
       'is-wrong': wrong,
       'box-right': index % 3 === 2 && index % 9 !== 8,
       'box-bottom': Math.floor(index / 9) % 3 === 2 && index < 72,
+      'is-special-region': specialRegion,
     }"
     :data-cell-index="index"
     :aria-label="accessibleLabel"
@@ -112,6 +115,10 @@ const accessibleLabel = computed(() => {
 .sudoku-cell.is-fixed {
   color: var(--color-ink);
   font-weight: 800;
+}
+
+.sudoku-cell.is-special-region {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--color-accent) 8%, transparent) 5px 7px);
 }
 
 .sudoku-cell.is-related {

@@ -14,6 +14,7 @@ const props = withDefaults(
     wrongIndices?: number[]
     disabled?: boolean
     cages?: KillerCageDto[]
+    variant?: 'classic' | 'sudoku-x' | 'hyper'
   }>(),
   {
     notes: () => [],
@@ -21,6 +22,7 @@ const props = withDefaults(
     wrongIndices: () => [],
     disabled: false,
     cages: () => [],
+    variant: 'classic',
   },
 )
 
@@ -126,6 +128,12 @@ const highlightedDigit = computed<number | null>(() => {
   return props.activeDigit
 })
 
+const boardLabel = computed(() => {
+  if (props.variant === 'sudoku-x') return 'Papan Sudoku X 9 kali 9; kedua diagonal juga harus berisi angka 1 sampai 9 tanpa pengulangan'
+  if (props.variant === 'hyper') return 'Papan Hyper Sudoku 9 kali 9; empat region tambahan juga harus berisi angka 1 sampai 9 tanpa pengulangan'
+  return 'Papan Sudoku 9 kali 9'
+})
+
 function isRelated(index: number): boolean {
   if (props.selectedIndex === null) return false
   const selectedRow = Math.floor(props.selectedIndex / 9)
@@ -133,13 +141,35 @@ function isRelated(index: number): boolean {
   const row = Math.floor(index / 9)
   const column = index % 9
 
+  const diagonalRelated = props.variant === 'sudoku-x' && (
+    (selectedRow === selectedColumn && row === column) ||
+    (selectedRow + selectedColumn === 8 && row + column === 8)
+  )
+  const inHyperRegion = (r: number, c: number) =>
+    ((r >= 1 && r <= 3) || (r >= 5 && r <= 7)) &&
+    ((c >= 1 && c <= 3) || (c >= 5 && c <= 7))
+  const hyperRelated = props.variant === 'hyper' && inHyperRegion(selectedRow, selectedColumn) &&
+    inHyperRegion(row, column) && Math.floor((selectedRow - 1) / 4) === Math.floor((row - 1) / 4) &&
+    Math.floor((selectedColumn - 1) / 4) === Math.floor((column - 1) / 4)
+
   return (
     index !== props.selectedIndex &&
-    (row === selectedRow ||
+    (diagonalRelated || hyperRelated || row === selectedRow ||
       column === selectedColumn ||
       (Math.floor(row / 3) === Math.floor(selectedRow / 3) &&
         Math.floor(column / 3) === Math.floor(selectedColumn / 3)))
   )
+}
+
+function isSpecialRegion(index: number): boolean {
+  const row = Math.floor(index / 9)
+  const column = index % 9
+  if (props.variant === 'sudoku-x') return row === column || row + column === 8
+  if (props.variant === 'hyper') {
+    return ((row >= 1 && row <= 3) || (row >= 5 && row <= 7)) &&
+      ((column >= 1 && column <= 3) || (column >= 5 && column <= 7))
+  }
+  return false
 }
 
 function moveSelection(event: KeyboardEvent) {
@@ -166,7 +196,7 @@ function moveSelection(event: KeyboardEvent) {
     ref="boardElement"
     class="sudoku-board"
     role="grid"
-    aria-label="Papan Sudoku 9 kali 9"
+    :aria-label="boardLabel"
     :aria-disabled="disabled"
     @keydown="moveSelection"
   >
@@ -185,6 +215,7 @@ function moveSelection(event: KeyboardEvent) {
       :wrong="wrongIndices.includes(index)"
       :disabled="disabled"
       :cage-target="cageTarget(index)"
+      :special-region="isSpecialRegion(index)"
       @select="emit('select', $event)"
     />
     <svg v-if="cages.length" class="cage-overlay" viewBox="0 0 9 9" preserveAspectRatio="none" aria-hidden="true">

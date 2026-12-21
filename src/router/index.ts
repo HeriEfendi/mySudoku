@@ -22,6 +22,8 @@ const router = createRouter({
       name: 'classic',
       component: ClassicGameView,
     },
+    { path: '/sudoku-x', redirect: { path: '/classic', query: { mode: 'sudoku-x', setup: '1' } } },
+    { path: '/hyper', redirect: { path: '/classic', query: { mode: 'hyper', setup: '1' } } },
     {
       path: '/settings',
       name: 'settings',

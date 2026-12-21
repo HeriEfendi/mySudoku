@@ -71,6 +71,21 @@ export async function startClassicGame(
   return validateRatedClassicPayload(generated, difficulty)
 }
 
+export async function startVariantGame(
+  variant: 'sudoku-x' | 'hyper',
+  difficulty: ClassicDifficulty,
+  maxAttempts: number,
+  requestId: string,
+  seed?: string,
+): Promise<RatedClassicPuzzleDto> {
+  const generated = await invokeCommand<RatedClassicPuzzleDto>(
+    'start_variant_game',
+    { variant, difficulty, maxAttempts, requestId, seed: seed ?? null },
+    `Generator gagal membuat puzzle ${variant === 'sudoku-x' ? 'Sudoku X' : 'Hyper Sudoku'}.`,
+  )
+  return validateRatedClassicPayload(generated, difficulty)
+}
+
 export async function generateClassicRatedPuzzle(
   seed: string,
   difficulty: ClassicDifficulty,
@@ -95,7 +110,15 @@ export async function evaluateClassicBoard(
   puzzle: number[],
   solution: number[],
   entries: number[],
+  variant?: 'sudoku-x' | 'hyper',
 ): Promise<BoardEvaluationDto> {
+  if (variant) {
+    return invokeCommand<BoardEvaluationDto>(
+      'evaluate_variant_board',
+      { variant, puzzle, solution, entries },
+      'Pemeriksaan papan variasi Sudoku gagal dijalankan.',
+    )
+  }
   return invokeCommand<BoardEvaluationDto>(
     'evaluate_classic_board',
     { puzzle, solution, entries },

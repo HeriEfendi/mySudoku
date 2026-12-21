@@ -30,6 +30,8 @@ const totalCompleted = computed(() =>
 )
 
 const modeShortcuts = [
+  { to: { path: '/classic', query: { mode: 'sudoku-x', setup: '1' } }, title: 'Sudoku X', tag: 'Diagonal', icon: 'variant', desc: 'Aturan Classic ditambah dua diagonal unik.' },
+  { to: { path: '/classic', query: { mode: 'hyper', setup: '1' } }, title: 'Hyper Sudoku', tag: 'Region ekstra', icon: 'variant', desc: 'Isi empat region 3×3 tambahan tanpa angka berulang.' },
   { to: '/daily', title: 'Daily Challenge', tag: 'Harian', icon: 'daily', desc: 'Puzzle baru setiap hari, plus arsip tanggal.' },
   { to: '/killer', title: 'Killer Sudoku', tag: 'Strategi', icon: 'killer', desc: 'Pecahkan kandang dan jumlahnya.' },
   { to: '/cities', title: 'Petualangan Kota', tag: '50 kota & kartu', icon: 'cities', desc: 'Jelajahi kota dan kumpulkan galeri kartu.' },
@@ -144,7 +146,7 @@ onMounted(() => {
           </div>
         </div>
         <ul class="mode-list">
-          <li v-for="mode in modeShortcuts" :key="mode.to">
+          <li v-for="mode in modeShortcuts" :key="mode.title">
             <RouterLink class="mode-link-card" :to="mode.to">
               <span class="mode-icon" aria-hidden="true">
                 <svg v-if="mode.icon === 'daily'" viewBox="0 0 24 24">
@@ -157,6 +159,11 @@ onMounted(() => {
                 <svg v-else-if="mode.icon === 'cities'" viewBox="0 0 24 24">
                   <path d="M12 20.5s6-5.3 6-10.5a6 6 0 1 0-12 0c0 5.2 6 10.5 6 10.5z" />
                   <circle cx="12" cy="10" r="2.2" />
+                </svg>
+                <svg v-else-if="mode.icon === 'variant'" viewBox="0 0 24 24">
+                  <rect x="4" y="4" width="16" height="16" rx="1" />
+                  <path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" />
+                  <path d="m5 5 14 14M19 5 5 19" />
                 </svg>
                 <svg v-else viewBox="0 0 24 24">
                   <path d="M8 5h8v5a4 4 0 0 1-8 0zM8 7H5.5a1.5 1.5 0 0 0 0 3H8M16 7h2.5a1.5 1.5 0 0 1 0 3H16M12 14v4M8.5 19.5h7" />
