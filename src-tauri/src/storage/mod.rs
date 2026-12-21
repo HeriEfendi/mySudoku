@@ -10,7 +10,7 @@ use crate::domain::daily_seed::{
     DAILY_FIRST_RELEASE_DATE, calculate_daily_streak, is_valid_iso_date,
 };
 use crate::domain::killer::{Cage, count_killer_solutions, validate_cages};
-use crate::domain::sudoku::{CELL_COUNT, Grid, count_solutions};
+use crate::domain::sudoku::{CELL_COUNT, Grid, SudokuVariant, count_solutions, count_solutions_variant};
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 pub const FINGERPRINT_RETENTION_LIMIT: usize = 1_000;
@@ -496,7 +496,7 @@ impl GameStore {
         elapsed_seconds: u32,
         hints_used: u16,
     ) -> Result<(), StoreError> {
-        if !matches!(mode, "classic" | "daily" | "timed" | "killer") {
+        if !matches!(mode, "classic" | "daily" | "timed" | "killer" | "sudoku-x" | "hyper") {
             return Err(StoreError::InvalidInput("mode permainan tidak dikenal"));
         }
         if difficulty.parse::<ClassicDifficulty>().is_err() {
@@ -933,7 +933,7 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
     }
     if !matches!(
         snapshot.mode.as_str(),
-        "classic" | "daily" | "timed" | "killer"
+        "classic" | "daily" | "timed" | "killer" | "sudoku-x" | "hyper"
     ) {
         return Err(StoreError::InvalidSnapshot(
             "mode is not supported in this phase",
@@ -1021,10 +1021,19 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
         .clone()
         .try_into()
         .map_err(|_| StoreError::InvalidSnapshot("solution must contain 81 cells"))?;
+    let variant = match snapshot.mode.as_str() {
+        "sudoku-x" => SudokuVariant::X,
+        "hyper" => SudokuVariant::Hyper,
+        _ => SudokuVariant::Classic,
+    };
     let puzzle = Grid::from_cells(puzzle_cells)
         .map_err(|_| StoreError::InvalidSnapshot("puzzle violates Sudoku constraints"))?;
     let solution = Grid::from_cells(solution_cells)
         .map_err(|_| StoreError::InvalidSnapshot("solution violates Sudoku constraints"))?;
+
+    if puzzle.validate_variant(variant).is_err() || solution.validate_variant(variant).is_err() {
+        return Err(StoreError::InvalidSnapshot("puzzle violates its variant constraints"));
+    }
 
     if snapshot.mode == "killer" {
         let cages = snapshot
@@ -1076,7 +1085,12 @@ fn validate_snapshot(snapshot: &ActiveGameSnapshot) -> Result<(), StoreError> {
             "given values must agree with the stored solution",
         ));
     }
-    if snapshot.mode != "killer" && count_solutions(&puzzle, 2) != 1 {
+    let solution_count = if matches!(snapshot.mode.as_str(), "sudoku-x" | "hyper") {
+        count_solutions_variant(&puzzle, 2, variant)
+    } else {
+        count_solutions(&puzzle, 2)
+    };
+    if snapshot.mode != "killer" && solution_count != 1 {
         return Err(StoreError::InvalidSnapshot(
             "puzzle must have exactly one solution",
         ));

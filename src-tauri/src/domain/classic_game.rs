@@ -1,4 +1,4 @@
-use super::sudoku::{CELL_COUNT, Grid};
+use super::sudoku::{CELL_COUNT, Grid, SudokuVariant};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardEvaluation {
@@ -29,10 +29,28 @@ pub fn evaluate_classic_board(
     solution: &[u8],
     entries: &[u8],
 ) -> Result<BoardEvaluation, BoardValidationError> {
-    validate_board_inputs(puzzle, solution, entries)?;
+    evaluate_board(puzzle, solution, entries, SudokuVariant::Classic)
+}
+
+pub fn evaluate_variant_board(
+    puzzle: &[u8],
+    solution: &[u8],
+    entries: &[u8],
+    variant: SudokuVariant,
+) -> Result<BoardEvaluation, BoardValidationError> {
+    evaluate_board(puzzle, solution, entries, variant)
+}
+
+fn evaluate_board(
+    puzzle: &[u8],
+    solution: &[u8],
+    entries: &[u8],
+    variant: SudokuVariant,
+) -> Result<BoardEvaluation, BoardValidationError> {
+    validate_board_inputs(puzzle, solution, entries, variant)?;
 
     let mut conflict_flags = [false; CELL_COUNT];
-    mark_unit_conflicts(entries, &mut conflict_flags);
+    mark_unit_conflicts(entries, &mut conflict_flags, variant);
     let conflicting_cells = conflict_flags
         .iter()
         .enumerate()
@@ -66,7 +84,7 @@ pub fn select_classic_hint(
     entries: &[u8],
     preferred_index: Option<u8>,
 ) -> Result<HintMove, BoardValidationError> {
-    validate_board_inputs(puzzle, solution, entries)?;
+    validate_board_inputs(puzzle, solution, entries, SudokuVariant::Classic)?;
 
     if let Some(index) = preferred_index {
         let idx = usize::from(index);
@@ -94,6 +112,7 @@ fn validate_board_inputs(
     puzzle: &[u8],
     solution: &[u8],
     entries: &[u8],
+    variant: SudokuVariant,
 ) -> Result<(), BoardValidationError> {
     if puzzle.len() != CELL_COUNT || solution.len() != CELL_COUNT || entries.len() != CELL_COUNT {
         return Err(BoardValidationError::InvalidLength);
@@ -112,10 +131,15 @@ fn validate_board_inputs(
         .map_err(|_| BoardValidationError::InvalidLength)?;
     let puzzle_grid =
         Grid::from_cells(puzzle_cells).map_err(|_| BoardValidationError::InvalidPuzzle)?;
-    let solution_grid =
-        Grid::from_cells(solution_cells).map_err(|_| BoardValidationError::InvalidSolution)?;
-    if !solution_grid.is_complete_solution() {
+    let solution_grid = Grid::from_cells(solution_cells)
+        .map_err(|_| BoardValidationError::InvalidSolution)?;
+    if !solution_grid.cells().iter().all(|&value| value > 0)
+        || solution_grid.validate_variant(variant).is_err()
+    {
         return Err(BoardValidationError::InvalidSolution);
+    }
+    if puzzle_grid.validate_variant(variant).is_err() {
+        return Err(BoardValidationError::InvalidPuzzle);
     }
 
     for (index, (&given, &answer)) in puzzle_grid
@@ -135,7 +159,7 @@ fn validate_board_inputs(
     Ok(())
 }
 
-fn mark_unit_conflicts(entries: &[u8], flags: &mut [bool; CELL_COUNT]) {
+fn mark_unit_conflicts(entries: &[u8], flags: &mut [bool; CELL_COUNT], variant: SudokuVariant) {
     for row in 0..9 {
         let unit: [usize; 9] = std::array::from_fn(|col| row * 9 + col);
         mark_conflicts_in_unit(entries, &unit, flags);
@@ -150,6 +174,23 @@ fn mark_unit_conflicts(entries: &[u8], flags: &mut [bool; CELL_COUNT]) {
         let unit: [usize; 9] =
             std::array::from_fn(|offset| (base_row + offset / 3) * 9 + base_col + (offset % 3));
         mark_conflicts_in_unit(entries, &unit, flags);
+    }
+    match variant {
+        SudokuVariant::Classic => {}
+        SudokuVariant::X => {
+            let main: [usize; 9] = std::array::from_fn(|offset| offset * 10);
+            let anti: [usize; 9] = std::array::from_fn(|offset| 8 + offset * 8);
+            mark_conflicts_in_unit(entries, &main, flags);
+            mark_conflicts_in_unit(entries, &anti, flags);
+        }
+        SudokuVariant::Hyper => {
+            for (base_row, base_col) in [(1, 1), (1, 5), (5, 1), (5, 5)] {
+                let unit: [usize; 9] = std::array::from_fn(|offset| {
+                    (base_row + offset / 3) * 9 + base_col + offset % 3
+                });
+                mark_conflicts_in_unit(entries, &unit, flags);
+            }
+        }
     }
 }
 
@@ -222,6 +263,29 @@ mod tests {
         assert!(eval_solved.is_solved);
         assert!(eval_solved.conflicting_cells.is_empty());
         assert!(eval_solved.wrong_cells.is_empty());
+    }
+
+    #[test]
+    fn marks_variant_only_conflicts_without_rejecting_the_board() {
+        use crate::domain::sudoku::{SudokuVariant, generate_unique_variant};
+
+        for (variant, first, second) in [
+            (SudokuVariant::X, 0_usize, 40_usize),
+            (SudokuVariant::Hyper, 13_usize, 23_usize),
+        ] {
+            let generated = generate_unique_variant(42, 81, variant)
+                .expect("variant solution should generate");
+            let solution = generated.solution.cells().to_vec();
+            let puzzle = vec![0; CELL_COUNT];
+            let mut entries = vec![0; CELL_COUNT];
+            entries[first] = 5;
+            entries[second] = 5;
+            let evaluation = evaluate_variant_board(&puzzle, &solution, &entries, variant)
+                .expect("a conflicting but well-formed entry should be evaluated");
+            assert_eq!(evaluation.conflicting_cells, vec![first as u8, second as u8]);
+            assert!(!evaluation.is_full);
+            assert!(!evaluation.is_solved);
+        }
     }
 
     #[test]

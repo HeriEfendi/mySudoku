@@ -7,6 +7,25 @@ pub const CELL_COUNT: usize = 81;
 pub const GENERATOR_VERSION: u16 = 1;
 const ALL_DIGITS: u16 = 0b11_1111_1110;
 
+/// Rule set used when validating a Sudoku grid. Classic remains the default
+/// for existing snapshots and APIs; variants opt into their additional units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SudokuVariant {
+    Classic,
+    X,
+    Hyper,
+}
+
+impl SudokuVariant {
+    pub fn as_mode(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::X => "sudoku-x",
+            Self::Hyper => "hyper",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grid([u8; CELL_COUNT]);
 
@@ -76,6 +95,47 @@ impl Grid {
         Ok(())
     }
 
+    /// Validate the common Sudoku constraints plus the extra units required
+    /// by the selected variant.
+    pub fn validate_variant(&self, variant: SudokuVariant) -> Result<(), GridError> {
+        self.validate()?;
+        let extra_units: Vec<Vec<usize>> = match variant {
+            SudokuVariant::Classic => Vec::new(),
+            SudokuVariant::X => vec![
+                (0..9).map(|offset| offset * 10).collect(),
+                (0..9).map(|offset| 8 + offset * 8).collect(),
+            ],
+            SudokuVariant::Hyper => [
+                (1..=3, 1..=3),
+                (1..=3, 5..=7),
+                (5..=7, 1..=3),
+                (5..=7, 5..=7),
+            ]
+            .into_iter()
+            .map(|(rows, columns)| {
+                rows.flat_map(|row| columns.clone().map(move |column| row * 9 + column))
+                    .collect()
+            })
+            .collect(),
+        };
+
+        for unit in extra_units {
+            let mut seen = 0_u16;
+            for index in unit {
+                let value = self.0[index];
+                if value == 0 {
+                    continue;
+                }
+                let bit = 1 << value;
+                if seen & bit != 0 {
+                    return Err(GridError::DuplicateValue { index, value });
+                }
+                seen |= bit;
+            }
+        }
+        Ok(())
+    }
+
     pub fn is_complete_solution(&self) -> bool {
         self.0.iter().all(|&value| (1..=9).contains(&value)) && self.validate().is_ok()
     }
@@ -104,6 +164,43 @@ pub fn count_solutions(grid: &Grid, limit: usize) -> usize {
     count
 }
 
+/// Count solutions using the selected rule set, stopping at `limit`.
+pub fn count_solutions_variant(grid: &Grid, limit: usize, variant: SudokuVariant) -> usize {
+    if limit == 0 || grid.validate_variant(variant).is_err() {
+        return 0;
+    }
+    let mut working = *grid;
+    let mut count = 0;
+    count_solutions_variant_recursive(&mut working, limit, &mut count, variant, None);
+    count
+}
+
+pub fn count_solutions_variant_cancellable(
+    grid: &Grid,
+    limit: usize,
+    variant: SudokuVariant,
+    cancellation: &CancellationToken,
+) -> Result<usize, GenerationError> {
+    if cancellation.is_cancelled() {
+        return Err(GenerationError::Cancelled);
+    }
+    if limit == 0 || grid.validate_variant(variant).is_err() {
+        return Ok(0);
+    }
+    let mut working = *grid;
+    let mut count = 0;
+    if !count_solutions_variant_recursive(
+        &mut working,
+        limit,
+        &mut count,
+        variant,
+        Some(cancellation),
+    ) {
+        return Err(GenerationError::Cancelled);
+    }
+    Ok(count)
+}
+
 pub fn count_solutions_cancellable(
     grid: &Grid,
     limit: usize,
@@ -126,6 +223,89 @@ pub fn count_solutions_cancellable(
 
 pub fn generate_unique(seed: u64, target_clues: usize) -> Result<Puzzle, GenerationError> {
     generate_unique_inner(seed, target_clues, None)
+}
+
+/// Generate a seeded puzzle using Classic, Sudoku X, or Hyper constraints.
+pub fn generate_unique_variant(
+    seed: u64,
+    target_clues: usize,
+    variant: SudokuVariant,
+) -> Result<Puzzle, GenerationError> {
+    generate_unique_variant_inner(seed, target_clues, variant, None)
+}
+
+pub fn generate_unique_variant_cancellable(
+    seed: u64,
+    target_clues: usize,
+    variant: SudokuVariant,
+    cancellation: &CancellationToken,
+) -> Result<Puzzle, GenerationError> {
+    generate_unique_variant_inner(seed, target_clues, variant, Some(cancellation))
+}
+
+fn generate_unique_variant_inner(
+    seed: u64,
+    target_clues: usize,
+    variant: SudokuVariant,
+    cancellation: Option<&CancellationToken>,
+) -> Result<Puzzle, GenerationError> {
+    if !(17..=CELL_COUNT).contains(&target_clues) {
+        return Err(GenerationError::InvalidClueTarget { target: target_clues });
+    }
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut solution = Grid::empty();
+    if !fill_randomly_variant(&mut solution, &mut rng, variant, cancellation)? {
+        return Err(GenerationError::NoSolutionFound);
+    }
+    let mut puzzle = solution;
+    let mut positions: Vec<usize> = (0..CELL_COUNT).collect();
+    positions.shuffle(&mut rng);
+    for index in positions {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(GenerationError::Cancelled);
+        }
+        if puzzle.clue_count() <= target_clues {
+            break;
+        }
+        let original = puzzle.0[index];
+        puzzle.0[index] = 0;
+        let solution_count = match cancellation {
+            Some(cancellation) => count_solutions_variant_cancellable(&puzzle, 2, variant, cancellation)?,
+            None => count_solutions_variant(&puzzle, 2, variant),
+        };
+        if solution_count != 1 {
+            puzzle.0[index] = original;
+        }
+    }
+    let actual = puzzle.clue_count();
+    if actual != target_clues {
+        return Err(GenerationError::TargetNotReached { target: target_clues, actual });
+    }
+    Ok(Puzzle::new(seed, puzzle, solution))
+}
+
+fn fill_randomly_variant(
+    grid: &mut Grid,
+    rng: &mut ChaCha8Rng,
+    variant: SudokuVariant,
+    cancellation: Option<&CancellationToken>,
+) -> Result<bool, GenerationError> {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return Err(GenerationError::Cancelled);
+    }
+    let Some((index, candidates)) = best_empty_cell_variant(grid, variant) else {
+        return Ok(true);
+    };
+    let mut digits: Vec<u8> = (1..=9).filter(|digit| candidates & (1 << digit) != 0).collect();
+    digits.shuffle(rng);
+    for digit in digits {
+        grid.0[index] = digit;
+        if fill_randomly_variant(grid, rng, variant, cancellation)? {
+            return Ok(true);
+        }
+        grid.0[index] = 0;
+    }
+    Ok(false)
 }
 
 pub fn generate_unique_cancellable(
@@ -236,6 +416,101 @@ fn count_solutions_recursive(
         }
     }
     true
+}
+
+fn count_solutions_variant_recursive(
+    grid: &mut Grid,
+    limit: usize,
+    count: &mut usize,
+    variant: SudokuVariant,
+    cancellation: Option<&CancellationToken>,
+) -> bool {
+    if cancellation.is_some_and(CancellationToken::is_cancelled) {
+        return false;
+    }
+    if *count >= limit {
+        return true;
+    }
+    let Some((index, candidates)) = best_empty_cell_variant(grid, variant) else {
+        *count += 1;
+        return true;
+    };
+    for digit in 1..=9 {
+        if candidates & (1 << digit) == 0 {
+            continue;
+        }
+        grid.0[index] = digit;
+        if !count_solutions_variant_recursive(grid, limit, count, variant, cancellation) {
+            grid.0[index] = 0;
+            return false;
+        }
+        grid.0[index] = 0;
+        if *count >= limit {
+            return true;
+        }
+    }
+    true
+}
+
+fn best_empty_cell_variant(grid: &Grid, variant: SudokuVariant) -> Option<(usize, u16)> {
+    let mut best = None;
+    let mut best_count = u32::MAX;
+    for index in 0..CELL_COUNT {
+        if grid.0[index] != 0 {
+            continue;
+        }
+        let candidates = ALL_DIGITS & !used_digits_variant(grid, index, variant);
+        let count = candidates.count_ones();
+        if count < best_count {
+            best = Some((index, candidates));
+            best_count = count;
+            if count <= 1 {
+                break;
+            }
+        }
+    }
+    best
+}
+
+fn used_digits_variant(grid: &Grid, index: usize, variant: SudokuVariant) -> u16 {
+    peers(index)
+        .chain(variant_peers(index, variant))
+        .fold(0, |used, peer| {
+            let value = grid.0[peer];
+            if value == 0 { used } else { used | (1 << value) }
+        })
+}
+
+fn variant_peers(index: usize, variant: SudokuVariant) -> impl Iterator<Item = usize> {
+    let row = index / 9;
+    let column = index % 9;
+    let mut extra = Vec::new();
+    match variant {
+        SudokuVariant::Classic => {}
+        SudokuVariant::X => {
+            if row == column {
+                extra.extend((0..9).map(|offset| offset * 10));
+            }
+            if row + column == 8 {
+                extra.extend((0..9).map(|offset| 8 + offset * 8));
+            }
+        }
+        SudokuVariant::Hyper => {
+            if (1..=3).contains(&row) && (1..=3).contains(&column) {
+                extra.extend((1..=3).flat_map(|r| (1..=3).map(move |c| r * 9 + c)));
+            }
+            if (1..=3).contains(&row) && (5..=7).contains(&column) {
+                extra.extend((1..=3).flat_map(|r| (5..=7).map(move |c| r * 9 + c)));
+            }
+            if (5..=7).contains(&row) && (1..=3).contains(&column) {
+                extra.extend((5..=7).flat_map(|r| (1..=3).map(move |c| r * 9 + c)));
+            }
+            if (5..=7).contains(&row) && (5..=7).contains(&column) {
+                extra.extend((5..=7).flat_map(|r| (5..=7).map(move |c| r * 9 + c)));
+            }
+        }
+    }
+    extra.into_iter().filter(move |&peer| peer != index)
 }
 
 fn fill_randomly(
@@ -365,6 +640,44 @@ mod tests {
             Grid::from_cells(invalid),
             Err(GridError::DuplicateValue { index: 1, value: 5 })
         );
+    }
+
+    #[test]
+    fn validates_variant_specific_units() {
+        let mut diagonal = [0; CELL_COUNT];
+        diagonal[0] = 5;
+        diagonal[40] = 5;
+        let diagonal = Grid::from_cells(diagonal).expect("classic units are valid");
+        assert!(diagonal.validate_variant(SudokuVariant::Classic).is_ok());
+        assert_eq!(
+            diagonal.validate_variant(SudokuVariant::X),
+            Err(GridError::DuplicateValue { index: 40, value: 5 })
+        );
+        assert_eq!(count_solutions_variant(&diagonal, 2, SudokuVariant::X), 0);
+
+        let mut hyper = [0; CELL_COUNT];
+        hyper[13] = 7;
+        hyper[23] = 7;
+        let hyper = Grid::from_cells(hyper).expect("classic units are valid");
+        assert!(hyper.validate_variant(SudokuVariant::Classic).is_ok());
+        assert_eq!(
+            hyper.validate_variant(SudokuVariant::Hyper),
+            Err(GridError::DuplicateValue { index: 23, value: 7 })
+        );
+        assert_eq!(count_solutions_variant(&hyper, 2, SudokuVariant::Hyper), 0);
+    }
+
+    #[test]
+    fn seeded_variant_solution_obeys_its_extra_constraints() {
+        for variant in [SudokuVariant::X, SudokuVariant::Hyper] {
+            let puzzle = generate_unique_variant(42, 81, variant)
+                .expect("a complete seeded variant grid can be generated");
+            assert_eq!(puzzle.puzzle, puzzle.solution);
+            assert!(puzzle.solution.is_complete_solution());
+            assert!(puzzle.solution.validate_variant(variant).is_ok());
+            assert_eq!(count_solutions_variant(&puzzle.puzzle, 2, variant), 1);
+            assert_eq!(generate_unique_variant(42, 81, variant), Ok(puzzle));
+        }
     }
 
     #[test]

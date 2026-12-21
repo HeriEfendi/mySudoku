@@ -6,12 +6,15 @@ use rand_chacha::ChaCha8Rng;
 use super::cancellation::CancellationToken;
 use super::sudoku::{
     CELL_COUNT, GenerationError, Grid, GridError, Puzzle, count_solutions,
-    count_solutions_cancellable, fingerprint, generate_unique, peers, used_digits,
+    count_solutions_cancellable, count_solutions_variant_cancellable, fingerprint, generate_unique,
+    generate_unique_variant, generate_unique_variant_cancellable, peers, used_digits,
+    SudokuVariant,
 };
 
 const ALL_DIGITS: u16 = 0b11_1111_1110;
 const MAX_SEARCH_NODES: usize = 100_000;
 pub const RATED_CLASSIC_GENERATOR_VERSION: u16 = 4;
+pub const RATED_VARIANT_GENERATOR_VERSION: u16 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ClassicDifficulty {
@@ -299,6 +302,102 @@ pub fn generate_classic_at_difficulty(
     max_attempts: u16,
 ) -> Result<RatedPuzzle, RatedGenerationError> {
     generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, None, None)
+}
+
+/// Generate a unique seeded Sudoku X/Hyper puzzle and keep only candidates
+/// whose logic rating matches the requested six-level Classic scale.
+pub fn generate_variant_at_difficulty(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    variant: SudokuVariant,
+    max_attempts: u16,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    generate_variant_at_difficulty_inner(seed, difficulty, variant, max_attempts, None)
+}
+
+pub fn generate_variant_at_difficulty_cancellable(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    variant: SudokuVariant,
+    max_attempts: u16,
+    cancellation: &CancellationToken,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    generate_variant_at_difficulty_inner(
+        seed,
+        difficulty,
+        variant,
+        max_attempts,
+        Some(cancellation),
+    )
+}
+
+fn generate_variant_at_difficulty_inner(
+    seed: u64,
+    difficulty: ClassicDifficulty,
+    variant: SudokuVariant,
+    max_attempts: u16,
+    cancellation: Option<&CancellationToken>,
+) -> Result<RatedPuzzle, RatedGenerationError> {
+    if variant == SudokuVariant::Classic {
+        return generate_classic_at_difficulty_inner(seed, difficulty, max_attempts, cancellation, None);
+    }
+    if max_attempts == 0 {
+        return Err(RatedGenerationError::InvalidAttemptLimit);
+    }
+    let clue_targets: &[usize] = match difficulty {
+        ClassicDifficulty::Easy => &[40, 43, 46],
+        ClassicDifficulty::Medium => &[36, 39, 33],
+        ClassicDifficulty::Hard => &[30, 33, 27],
+        ClassicDifficulty::Expert => &[27, 30, 24],
+        ClassicDifficulty::Master => &[30, 27, 35],
+        ClassicDifficulty::Extreme => &[24, 27, 30, 21, 17],
+    };
+    for attempt in 0..max_attempts {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+        }
+        let candidate_seed = seed.wrapping_add(u64::from(attempt));
+        let target = clue_targets[(candidate_seed % clue_targets.len() as u64) as usize];
+        let generated = match cancellation {
+            Some(token) => generate_unique_variant_cancellable(candidate_seed, target, variant, token),
+            None => generate_unique_variant(candidate_seed, target, variant),
+        };
+        let mut puzzle = match generated {
+            Ok(puzzle) => puzzle,
+            Err(GenerationError::Cancelled) => {
+                return Err(RatedGenerationError::Rating(RatingError::Cancelled));
+            }
+            Err(_) => continue,
+        };
+        let rating_result = match cancellation {
+            Some(token) => rate_classic_cancellable(&puzzle.puzzle, token),
+            None => rate_classic(&puzzle.puzzle),
+        };
+        let rating = match rating_result {
+            Ok(rating) if rating.difficulty == difficulty => rating,
+            Ok(_) | Err(RatingError::SearchLimitExceeded { .. }) => continue,
+            Err(error) => return Err(RatedGenerationError::Rating(error)),
+        };
+        let unique_count = match cancellation {
+            Some(token) => count_solutions_variant_cancellable(&puzzle.puzzle, 2, variant, token)
+                .map_err(|_| RatedGenerationError::Rating(RatingError::Cancelled))?,
+            None => crate::domain::sudoku::count_solutions_variant(&puzzle.puzzle, 2, variant),
+        };
+        if unique_count != 1 {
+            continue;
+        }
+        puzzle.generator_version = RATED_VARIANT_GENERATOR_VERSION;
+        // Keep fingerprints distinct across the two variants for local
+        // deduplication, even when their clue layouts happen to match.
+        let tag = match variant {
+            SudokuVariant::X => 0x5355_444f_4b55_5801,
+            SudokuVariant::Hyper => 0x5355_444f_4859_5001,
+            SudokuVariant::Classic => 0,
+        };
+        puzzle.fingerprint = fingerprint(&puzzle.puzzle) ^ tag;
+        return Ok(RatedPuzzle { puzzle, rating, attempts: attempt + 1 });
+    }
+    Err(RatedGenerationError::AttemptsExhausted { difficulty, attempts: max_attempts })
 }
 
 pub fn generate_classic_at_difficulty_cancellable(
